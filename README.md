@@ -6,7 +6,7 @@ for NLIP-enabled agent systems.
 ## TrustBridge · CS 598 submission
 
 TrustBridge verifies delegated disclosure permissions at an NLIP-to-MCP boundary.
-The [report](artifact/TrustBridge-Scoped-Release.pdf) evaluates scoped release on
+The [report (ACM PDF)](artifact/TrustBridge-ACM.pdf) evaluates scoped release on
 117 AgentCIBench scenarios and 28 GPT-6 Luna proposals. See the [artifact guide](artifact/START-HERE.txt)
 for setup, benchmark attribution and an offline demo.
 
