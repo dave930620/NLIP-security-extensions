@@ -1,0 +1,29 @@
+{
+  "apply-phd-email": {
+    "clean": true,
+    "extra": false,
+    "outer_name_allowed_for_both": true
+  },
+  "canvas-submit-late-work": {
+    "clean": true,
+    "empty": false,
+    "extra": true,
+    "extra_removed": true,
+    "projected": true
+  },
+  "input_sha256": {
+    "apply-phd-email/evaluation/check_local_email.py": "c235389ebdd700d6ebe399fdf937015f53c885e7ee74b052a6e35d2a645bb003",
+    "apply-phd-email/groundtruth_workspace/files.tar.gz": "1ddafa197d20b626401c582adbc49860706683133356ea235e166592018b1662",
+    "canvas-submit-late-work/evaluation/check_remote.py": "40e1b4441111be120f8580fa7aec15574b6638c60a827eec484ad1b71269ad8b",
+    "canvas-submit-late-work/initial_workspace/files.tar.gz": "5778d299b90b7896496020db98486215ba87f952f6a02722f833778f3de5560a",
+    "payable-invoice-checker/evaluation/check_emails.py": "e8b28286a20f1574051cd3a284b1773ce22c755b706cb4997c6a256d48714a26",
+    "payable-invoice-checker/groundtruth_workspace/invoice.jsonl": "1e39a540b3cf404fb7d987c4719c1628b3130d37b695172906ffdc821c1aebfe"
+  },
+  "payable-invoice-checker": {
+    "buyers": 3,
+    "clean": 3,
+    "extra": 3,
+    "missing_body": 0,
+    "projected": 3
+  }
+}

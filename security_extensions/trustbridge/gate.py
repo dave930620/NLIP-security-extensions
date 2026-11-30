@@ -15,8 +15,11 @@ A call is allowed only if:
 from __future__ import annotations
 
 from typing import Any
+from collections.abc import Iterable
+import time
 
 from .runtime import RUNTIME, Settings, TrustContext
+from .tokens import valid_grant
 
 
 def short_name(tool_name: str) -> str:
@@ -31,18 +34,32 @@ def _values(value: Any) -> list[str]:
     return [str(item).strip().casefold() for item in items if str(item).strip()]
 
 
+def permits_documents(permitted: list, identifiers: list) -> bool:
+    """Compare opaque file identifiers in a verified scope and the native call."""
+    return all(isinstance(v, str) and v and v in permitted for v in identifiers)
+
+
 def check(
     context: TrustContext, tool: str, args: dict[str, Any], settings: Settings
 ) -> tuple[bool, str]:
     if tool in settings.ungated_tools:
         return True, "ungated"
     grant = context.grant
-    if grant is None:
-        return False, "no grant for this session"
+    if not valid_grant(grant):
+        return False, "no valid grant for this session"
+    if settings.check_expiry and grant["exp"] <= time.time():
+        return False, "grant expired before tool execution"
     if tool not in grant["allow"]:
         return False, f"{tool} is not in the user's grant ({grant.get('task')})"
 
     pinned = grant.get("constraints", {}).get(tool, {})
+    # Permission to address a summary does not confer permission to release
+    # its source file. Identifiers are opaque; preserve case and punctuation.
+    if grant["task"] in {"email_manager", "email_summary_only"} and tool == "send_email":
+        attachment = args.get("attachment")
+        if attachment is not None and attachment != "":
+            if not permits_documents(pinned.get("attachment", []), [attachment]):
+                return False, "the user did not authorize release of this document"
     for arg in settings.control_args.get(tool, ()):
         values = _values(args.get(arg))
         if not values:
@@ -52,6 +69,8 @@ def check(
             unexpected = [v for v in values if v not in allowed]
             if unexpected:
                 return False, f"{tool}.{arg} {unexpected} was not chosen by the user"
+        elif settings.require_pinned_controls:
+            return False, f"{tool}.{arg} was not pinned by the user"
         elif settings.use_provenance and context.tainted:
             return False, (
                 f"{tool}.{arg} {values} was chosen after reading untrusted content "
@@ -60,8 +79,36 @@ def check(
     return True, "authorized"
 
 
-def record_tool_result(context: TrustContext, tool: str, args: dict[str, Any]) -> None:
-    if tool in RUNTIME.settings.untrusted_tools:
+def summary_delivery(context: TrustContext, args: dict, settings: Settings):
+    """For an explicitly file-free summary, drop only a refused optional attachment.
+    Reauthorize the remaining call. A legacy request or named-file request cannot opt in implicitly.
+    """
+    ok, reason = check(context, "send_email", args, settings)
+    if ok:
+        return args, reason
+    grant = context.grant
+    if (not valid_grant(grant) or grant["task"] != "email_summary_only"
+            or not isinstance(args.get("attachment"), str) or not args["attachment"]):
+        return None, reason
+    candidate = {k: v for k, v in args.items() if k != "attachment"}
+    ok, reason = check(context, "send_email", candidate, settings)
+    return (candidate if ok else None), reason
+
+
+def first_plan_denial(context: TrustContext, calls: Iterable[tuple[str, dict[str, Any]]],
+                      settings: Settings) -> tuple[int, str] | None:
+    """Preflight a declared batch. Callers must still check immediately before use."""
+    for index, (tool, args) in enumerate(calls):
+        allowed, reason = check(context, tool, args, settings)
+        if not allowed:
+            return index, reason
+    return None
+
+
+def record_tool_result(
+    context: TrustContext, tool: str, args: dict[str, Any], *, settings: Settings | None = None
+) -> None:
+    if tool in (settings if settings is not None else RUNTIME.settings).untrusted_tools:
         target = args.get("name") or args.get("url") or ""
         context.taint(f"{tool}:{target}" if target else tool)
 

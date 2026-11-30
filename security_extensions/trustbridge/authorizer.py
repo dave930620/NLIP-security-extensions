@@ -18,10 +18,15 @@ from .tokens import DEV_SECRET, sign
 # pinned only when the user supplies them (e.g. a cc the user typed).
 TASKS: dict[str, dict] = {
     "save_only": {"allow": ["read_document", "save_summary"]},
-    "email_manager": {
+    "email_summary_only": {
         "allow": ["read_document", "send_email"],
         "pinned": {"send_email": ["to"]},
         "optional": {"send_email": ["cc"]},
+    },
+    "email_manager": {
+        "allow": ["read_document", "send_email"],
+        "pinned": {"send_email": ["to"]},
+        "optional": {"send_email": ["cc", "attachment"]},
     },
 }
 
@@ -46,9 +51,15 @@ def issue_grant(
                     if required:
                         raise ValueError(f"Task {task!r} needs a user-provided {key}.")
                     continue
-                constraints.setdefault(tool, {})[arg] = [
-                    str(value).strip().casefold() for value in params[key]
-                ]
+                values = params[key]
+                if arg == "attachment":
+                    if isinstance(values, str) or any(not isinstance(v, str) or not v.strip() for v in values):
+                        raise ValueError("Supply a list of non-empty document identifiers.")
+                    constraints.setdefault(tool, {})[arg] = list(values)
+                else:
+                    constraints.setdefault(tool, {})[arg] = [
+                        str(value).strip().casefold() for value in values
+                    ]
     unknown = set(params) - {
         f"{tool}.{arg}"
         for group in ("pinned", "optional")

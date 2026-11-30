@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg
+  PUBLIC '-//W3C//DTD SVG 1.0//EN'
+  'http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd'>
+<svg width="480" height="93" preserveAspectRatio="xMinYMin meet" viewBox="0 0 480 93" xmlns="http://www.w3.org/2000/svg" version="1.0" fill-rule="evenodd" xmlns:xlink="http://www.w3.org/1999/xlink">
+	<title>...</title>
+	<desc>...</desc>
+	<clipPath id="clip">
+		<rect x="0" y="0" width="480" height="93"/>
+	</clipPath>
+	<g id="group" transform="scale(1,-1) translate(0,-93)" style="clip-path: url(#clip)">
+		<g transform="">
+			<path d="M 132,20 L 132,89 Z" style="stroke: rgb(83%,87%,87%); stroke-linecap: butt; stroke-width: 0.6;"/>
+			<text x="126.668" y="8" style="font-family: Times-Roman; font-size: 8px;fill: rgb(25%,33%,39%); stroke:none;" transform="translate(0,16) scale(1,-1)">-80</text>
+			<path d="M 198.4,20 L 198.4,89 Z" style="stroke: rgb(83%,87%,87%); stroke-linecap: butt; stroke-width: 0.6;"/>
+			<text x="193.06800000000004" y="8" style="font-family: Times-Roman; font-size: 8px;fill: rgb(25%,33%,39%); stroke:none;" transform="translate(0,16) scale(1,-1)">-60</text>
+			<path d="M 264.8,20 L 264.8,89 Z" style="stroke: rgb(83%,87%,87%); stroke-linecap: butt; stroke-width: 0.6;"/>
+			<text x="259.468" y="8" style="font-family: Times-Roman; font-size: 8px;fill: rgb(25%,33%,39%); stroke:none;" transform="translate(0,16) scale(1,-1)">-40</text>
+			<path d="M 331.2,20 L 331.2,89 Z" style="stroke: rgb(83%,87%,87%); stroke-linecap: butt; stroke-width: 0.6;"/>
+			<text x="325.86800000000005" y="8" style="font-family: Times-Roman; font-size: 8px;fill: rgb(25%,33%,39%); stroke:none;" transform="translate(0,16) scale(1,-1)">-20</text>
+			<path d="M 397.6,20 L 397.6,89 Z" style="stroke: rgb(25%,33%,39%); stroke-linecap: butt; stroke-width: 0.6;"/>
+			<text x="395.6" y="8" style="font-family: Times-Roman; font-size: 8px;fill: rgb(25%,33%,39%); stroke:none;" transform="translate(0,16) scale(1,-1)">0</text>
+			<path d="M 464,20 L 464,89 Z" style="stroke: rgb(83%,87%,87%); stroke-linecap: butt; stroke-width: 0.6;"/>
+			<text x="460.0" y="8" style="font-family: Times-Roman; font-size: 8px;fill: rgb(25%,33%,39%); stroke:none;" transform="translate(0,16) scale(1,-1)">20</text>
+			<text x="6" y="75" style="font-family: Times-Roman; font-size: 10px;fill: rgb(9%,16%,23%); stroke:none;" transform="translate(0,150) scale(1,-1)">Task utility</text>
+			<path d="M 160.457143,78 L 279.028571,78 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 2;"/>
+			<path d="M 160.457143,75 L 160.457143,81 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1;"/>
+			<path d="M 279.028571,75 L 279.028571,81 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1;"/>
+			<circle cx="219.74285714285716" cy="78" r="3.6" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1; fill: rgb(7%,40%,38%); fill-rule: evenodd;"/>
+			<text x="6" y="52" style="font-family: Times-Roman; font-size: 10px;fill: rgb(9%,16%,23%); stroke:none;" transform="translate(0,104) scale(1,-1)">Detected leak</text>
+			<path d="M 279.028571,55 L 373.885714,55 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 2;"/>
+			<path d="M 279.028571,52 L 279.028571,58 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1;"/>
+			<path d="M 373.885714,52 L 373.885714,58 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1;"/>
+			<circle cx="326.45714285714286" cy="55" r="3.6" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1; fill: rgb(7%,40%,38%); fill-rule: evenodd;"/>
+			<text x="6" y="29" style="font-family: Times-Roman; font-size: 10px;fill: rgb(9%,16%,23%); stroke:none;" transform="translate(0,58) scale(1,-1)">Private completion</text>
+			<path d="M 219.742857,32 L 338.314286,32 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 2;"/>
+			<path d="M 219.742857,29 L 219.742857,35 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1;"/>
+			<path d="M 338.314286,29 L 338.314286,35 Z" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1;"/>
+			<circle cx="279.02857142857147" cy="32" r="3.6" style="stroke: rgb(7%,40%,38%); stroke-linecap: butt; stroke-width: 1; fill: rgb(7%,40%,38%); fill-rule: evenodd;"/>
+		</g>
+	</g>
+</svg>

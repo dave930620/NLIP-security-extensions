@@ -1,0 +1,6 @@
+# Preserve byte-level reproducibility for the frozen experiment and its inputs.
+/artifact/** -text
+/docs/RELEASE_STUDY_PROTOCOL.md -text
+/security_extensions/trustbridge/source_manifest.py -text
+/adversarial_tests/agentdojo_eval/ci_release.py -text
+/adversarial_tests/agentdojo_eval/collect_ci.py -text

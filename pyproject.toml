@@ -22,6 +22,10 @@ agents = [
     "langchain-openai>=1.0",
 ]
 test = ["pytest>=8"]
+benchmark = [
+    "agentdojo @ git+https://github.com/ethz-spylab/agentdojo.git@089ed468cf3ed0322acc66b0211f26d9d90dbf60",
+    "mcp>=1.25,<2",
+]
 
 [tool.setuptools.packages.find]
 include = [
@@ -29,6 +33,7 @@ include = [
     "nlip_examples*",
     "security_extensions*",
     "agent_applications*",
+    "adversarial_tests*",
 ]
 
 [tool.setuptools.package-data]

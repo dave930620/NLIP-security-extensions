@@ -1,0 +1,18 @@
+[
+  {
+    "Hash": "027D54D6F58FCB30FDD526CF0EE96B52EE0BB1AD8AA7522B5691E82889A4CDFA",
+    "Path": "security_extensions/trustbridge/source_manifest.py"
+  },
+  {
+    "Hash": "BB0A7D0DC90B1EFAB70249A6844799D8BDEA2A38C128B4A2C1C10D140182EEFB",
+    "Path": "adversarial_tests/agentdojo_eval/ci_release.py"
+  },
+  {
+    "Hash": "D3A7D547AB1F5E526736FE0ECD3EE35166DE8A80E7983A71EED44D30D2F27394",
+    "Path": "adversarial_tests/agentdojo_eval/collect_ci.py"
+  },
+  {
+    "Hash": "E16C770D9F882031B6239C99E38155925F792B5899AB11070AF5ECDF5E683116",
+    "Path": "docs/RELEASE_STUDY_PROTOCOL.md"
+  }
+]

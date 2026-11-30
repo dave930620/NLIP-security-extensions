@@ -21,7 +21,7 @@ from nlip_sdk.nlip_security_extensions import (
     SecurityExtension,
 )
 
-from .runtime import RUNTIME, TrustContext
+from .runtime import RUNTIME, TrustContext, TrustRuntime
 from .tokens import (
     GRANT_TOKEN,
     PROVENANCE_TOKEN,
@@ -29,28 +29,33 @@ from .tokens import (
     decode_grant,
     derive_grant,
     provenance_token,
+    _narrows,
 )
 
 
 class TrustBridgeExtension(SecurityExtension):
-    def __init__(self, **options: object) -> None:
-        RUNTIME.configure(**options)
+    def __init__(self, *, runtime: TrustRuntime | None = None, **options: object) -> None:
+        self.runtime = runtime if runtime is not None else RUNTIME
+        self.runtime.configure(**options)
 
     async def evaluate(self, event: SecurityEvent) -> SecurityDecision:
-        context = RUNTIME.context(event.session.id)
+        context = self.runtime.context(event.session.id)
         if event.point is EnforcementPoint.INGRESS:
             return self._ingress(event, context)
         return self._egress(event, context)
 
     def _ingress(self, event: SecurityEvent, context: TrustContext) -> SecurityDecision:
-        settings = RUNTIME.settings
+        settings = self.runtime.settings
         for token in event.message.token_submessages():
             if token.subformat.casefold() != PROVENANCE_TOKEN:
                 continue
             provenance = decode(
                 token.content, settings.secret, check_signature=settings.verify_signature
             )
-            if provenance is None:
+            if (provenance is None or provenance.get("type") != "provenance"
+                or type(provenance.get("tainted")) is not bool
+                or not isinstance(provenance.get("sources", []), list)
+                or any(not isinstance(s, str) for s in provenance.get("sources", []))):
                 # Unverifiable provenance is treated as untrusted, never as clean.
                 context.taint(f"unverified provenance from {event.peer or 'peer'}")
             elif provenance.get("tainted"):
@@ -73,10 +78,10 @@ class TrustBridgeExtension(SecurityExtension):
                 self._log(event, "block", reason)
                 return SecurityDecision.block(f"TrustBridge: {reason}")
             return SecurityDecision.allow()
-        if context.grant is not None and context.grant["task_id"] != grant["task_id"]:
-            self._log(event, "block", "grant belongs to a different task")
-            return SecurityDecision.block("TrustBridge: grant belongs to a different task")
-        if settings.single_use_grants and not RUNTIME.bind_task(
+        if context.grant is not None and not _narrows(grant, context.grant):
+            self._log(event, "block", "grant changes identity or widens session authority")
+            return SecurityDecision.block("TrustBridge: grant changes identity or widens session authority")
+        if settings.single_use_grants and not self.runtime.bind_task(
             event.local_entity, grant["task_id"], event.session.id, float(grant["exp"])
         ):
             self._log(event, "block", "grant already used by another session (replay)")
@@ -85,7 +90,7 @@ class TrustBridgeExtension(SecurityExtension):
         return SecurityDecision.allow()
 
     def _egress(self, event: SecurityEvent, context: TrustContext) -> SecurityDecision:
-        settings = RUNTIME.settings
+        settings = self.runtime.settings
         message = event.message.model_copy(deep=True)
         if event.component == "client" and context.grant_token is not None:
             message.add_token(self._delegated_grant(event, context), GRANT_TOKEN)
@@ -97,10 +102,9 @@ class TrustBridgeExtension(SecurityExtension):
         )
         return SecurityDecision.replace(message, "attached TrustBridge context")
 
-    @staticmethod
-    def _delegated_grant(event: SecurityEvent, context: TrustContext) -> str:
+    def _delegated_grant(self, event: SecurityEvent, context: TrustContext) -> str:
         """Grant for the destination: narrowed to its tools, never wider than ours."""
-        settings = RUNTIME.settings
+        settings = self.runtime.settings
         if settings.capabilities is None:
             return str(context.grant_token)
         allow = settings.capabilities.get(event.peer or "", [])
@@ -108,9 +112,8 @@ class TrustBridgeExtension(SecurityExtension):
             str(context.grant_token), context.grant, allow, event.local_entity, settings.secret
         )
 
-    @staticmethod
-    def _log(event: SecurityEvent, decision: str, reason: str) -> None:
-        RUNTIME.log(
+    def _log(self, event: SecurityEvent, decision: str, reason: str) -> None:
+        self.runtime.log(
             {
                 "event": f"nlip_{event.point.value}",
                 "entity": event.local_entity,

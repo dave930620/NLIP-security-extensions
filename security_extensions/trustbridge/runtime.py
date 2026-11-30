@@ -40,6 +40,8 @@ class Settings:
     verify_signature: bool = True
     check_expiry: bool = True
     use_provenance: bool = True
+    # Strong argument-allowlist baseline: reject every supplied unpinned control.
+    require_pinned_controls: bool = False
     require_grant: bool = True
     # A grant serves one conversation per entity; reuse from another session is replay.
     single_use_grants: bool = True

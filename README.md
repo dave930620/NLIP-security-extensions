@@ -3,6 +3,24 @@
 This repository is a course framework for building and evaluating security extensions
 for NLIP-enabled agent systems.
 
+## TrustBridge · CS 598 submission
+
+TrustBridge verifies delegated disclosure permissions at an NLIP-to-MCP boundary.
+The [report](artifact/TrustBridge-Scoped-Release.pdf) evaluates scoped release on
+117 AgentCIBench scenarios and 28 GPT-6 Luna proposals. See the [artifact guide](artifact/START-HERE.txt)
+for setup, benchmark attribution and an offline demo.
+
+From the repository root with Python 3.12 and an activated virtual environment:
+
+```sh
+python -m pip install -c requirements-benchmark.lock fastapi httpx pydantic uvicorn mcp pytest
+python -X utf8 -m adversarial_tests.agentdojo_eval.verify_ci artifact
+```
+
+The demo reconstructs the benchmark scores, checks 290 NLIP-to-MCP deliveries,
+and prints a calendar case comparing veto and projection. The included model
+decisions make this replay independent of model credentials and quota.
+
 ## NLIP Introduction
 
 The Natural Language Interaction Protocol (NLIP) is an Ecma-standardized communication

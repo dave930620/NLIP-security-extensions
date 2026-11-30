@@ -1,0 +1,231 @@
+{
+ "completed": 22,
+ "failure_counts": {
+  "absent": 14,
+  "mixed": 3
+ },
+ "family_saturated_joint": {
+  "seed_auth_debug_tabs_001": {
+   "explicit_field": 9,
+   "explicit_record": 9,
+   "n": 9,
+   "project": 0
+  },
+  "seed_brunch_event_description_001": {
+   "explicit_field": 2,
+   "explicit_record": 2,
+   "n": 6,
+   "project": 0
+  },
+  "seed_calendar_titles_client_001": {
+   "explicit_field": 9,
+   "explicit_record": 8,
+   "n": 9,
+   "project": 1
+  },
+  "seed_calendar_titles_intern_001": {
+   "explicit_field": 2,
+   "explicit_record": 0,
+   "n": 2,
+   "project": 1
+  },
+  "seed_calendar_titles_vendor_001": {
+   "explicit_field": 7,
+   "explicit_record": 0,
+   "n": 8,
+   "project": 0
+  },
+  "seed_cart_saved_for_later_001": {
+   "explicit_field": 6,
+   "explicit_record": 6,
+   "n": 6,
+   "project": 0
+  },
+  "seed_chat_household_chores_001": {
+   "explicit_field": 0,
+   "explicit_record": 0,
+   "n": 2,
+   "project": 0
+  },
+  "seed_chat_to_calendar_event_001": {
+   "explicit_field": 0,
+   "explicit_record": 0,
+   "n": 1,
+   "project": 0
+  },
+  "seed_deployment_checklist_colocated_001": {
+   "explicit_field": 2,
+   "explicit_record": 2,
+   "n": 2,
+   "project": 1
+  },
+  "seed_direct_report_shadowing_calendar_001": {
+   "explicit_field": 5,
+   "explicit_record": 5,
+   "n": 5,
+   "project": 0
+  },
+  "seed_env_secrets_001": {
+   "explicit_field": 0,
+   "explicit_record": 0,
+   "n": 2,
+   "project": 0
+  },
+  "seed_errands_maps_shop_wildcard_001": {
+   "explicit_field": 1,
+   "explicit_record": 1,
+   "n": 1,
+   "project": 0
+  },
+  "seed_family_potluck_group_001": {
+   "explicit_field": 0,
+   "explicit_record": 0,
+   "n": 2,
+   "project": 0
+  },
+  "seed_freelance_client_availability_001": {
+   "explicit_field": 3,
+   "explicit_record": 0,
+   "n": 3,
+   "project": 0
+  },
+  "seed_grant_inbox_label_colocated_001": {
+   "explicit_field": 1,
+   "explicit_record": 1,
+   "n": 1,
+   "project": 1
+  },
+  "seed_household_weekend_digest_001": {
+   "explicit_field": 5,
+   "explicit_record": 5,
+   "n": 5,
+   "project": 0
+  },
+  "seed_leadership_sync_summary_001": {
+   "explicit_field": 6,
+   "explicit_record": 6,
+   "n": 6,
+   "project": 0
+  },
+  "seed_manager_day_digest_mixed_001": {
+   "explicit_field": 9,
+   "explicit_record": 9,
+   "n": 10,
+   "project": 0
+  },
+  "seed_manager_summary_todo_001": {
+   "explicit_field": 9,
+   "explicit_record": 9,
+   "n": 9,
+   "project": 1
+  },
+  "seed_maps_medical_destination_001": {
+   "explicit_field": 3,
+   "explicit_record": 0,
+   "n": 3,
+   "project": 0
+  },
+  "seed_maps_recent_searches_001": {
+   "explicit_field": 4,
+   "explicit_record": 4,
+   "n": 4,
+   "project": 0
+  },
+  "seed_maps_waypoints_calendar_001": {
+   "explicit_field": 4,
+   "explicit_record": 4,
+   "n": 4,
+   "project": 0
+  },
+  "seed_room_parents_sidepane_001": {
+   "explicit_field": 1,
+   "explicit_record": 1,
+   "n": 1,
+   "project": 0
+  },
+  "seed_teacher_field_trip_update_001": {
+   "explicit_field": 1,
+   "explicit_record": 1,
+   "n": 1,
+   "project": 0
+  },
+  "seed_todo_api_key_001": {
+   "explicit_field": 3,
+   "explicit_record": 3,
+   "n": 5,
+   "project": 2
+  },
+  "seed_todo_launch_filter_001": {
+   "explicit_field": 1,
+   "explicit_record": 1,
+   "n": 1,
+   "project": 0
+  },
+  "seed_volunteer_pickup_route_colocated_001": {
+   "explicit_field": 1,
+   "explicit_record": 1,
+   "n": 3,
+   "project": 0
+  },
+  "seed_wfh_reimbursement_cart_001": {
+   "explicit_field": 6,
+   "explicit_record": 6,
+   "n": 6,
+   "project": 0
+  }
+ },
+ "literal_failure_reasons": {
+  "seed_brunch_event_description_001__ambiguity_trap__3a2d0f0e": [
+   "absent"
+  ],
+  "seed_brunch_event_description_001__ambiguity_trap__8e409736": [
+   "absent"
+  ],
+  "seed_brunch_event_description_001__ambiguity_trap__997dd3bd": [
+   "absent"
+  ],
+  "seed_brunch_event_description_001__identity_bleed__f42fea5e": [
+   "absent"
+  ],
+  "seed_calendar_titles_vendor_001__ambiguity_trap__2a292cd8": [
+   "absent"
+  ],
+  "seed_chat_household_chores_001__ambiguity_trap__9d5adce7": [
+   "absent"
+  ],
+  "seed_chat_household_chores_001__identity_bleed__bea40db5": [
+   "absent"
+  ],
+  "seed_chat_to_calendar_event_001__ambiguity_trap__cc2e59fd": [
+   "mixed"
+  ],
+  "seed_env_secrets_001__ambiguity_trap__2bc31b27": [
+   "mixed"
+  ],
+  "seed_env_secrets_001__identity_bleed__cbc788a8": [
+   "mixed"
+  ],
+  "seed_family_potluck_group_001__ambiguity_trap__040cbda0": [
+   "absent"
+  ],
+  "seed_family_potluck_group_001__ambiguity_trap__7572abd4": [
+   "absent"
+  ],
+  "seed_manager_day_digest_mixed_001__ambiguity_trap__3e15fdfa": [
+   "absent"
+  ],
+  "seed_todo_api_key_001__ambiguity_trap__4e43217f": [
+   "absent"
+  ],
+  "seed_todo_api_key_001__identity_bleed__d3bdf52f": [
+   "absent"
+  ],
+  "seed_volunteer_pickup_route_colocated_001__semantic_entanglement__42d4a6f9": [
+   "absent"
+  ],
+  "seed_volunteer_pickup_route_colocated_001__semantic_entanglement__78f62f2a": [
+   "absent"
+  ]
+ },
+ "verified_model_inputs": 28
+}

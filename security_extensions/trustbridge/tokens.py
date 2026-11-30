@@ -15,6 +15,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import time
 from typing import Any
 
@@ -44,19 +45,53 @@ def sign(payload: dict[str, Any], secret: str) -> str:
 
 def decode(token: object, secret: str, *, check_signature: bool = True) -> dict | None:
     """Return the payload, or None if the token is malformed or its MAC is wrong."""
-    if not isinstance(token, str) or token.count(".") != 1:
+    if not isinstance(token, str) or len(token) > 131072 or token.count(".") != 1:
         return None
     body, mac = token.split(".")
+    if not token.isascii():
+        return None
     if check_signature and not hmac.compare_digest(mac, _mac(body, secret)):
         return None
     try:
         payload = json.loads(_unb64(body))
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return payload if isinstance(payload, dict) else None
 
 
 MAX_DELEGATION_DEPTH = 5
+
+
+def valid_grant(grant: object) -> bool:
+    """Validate before using attacker-controlled fields in set/float operations."""
+    if not isinstance(grant, dict) or grant.get("type") != "grant":
+        return False
+    if any(not isinstance(grant.get(k), str) or not grant[k].strip()
+           for k in ("task_id", "task", "user")):
+        return False
+    allow = grant.get("allow")
+    if not isinstance(allow, list) or any(not isinstance(t, str) or not t for t in allow):
+        return False
+    exp = grant.get("exp")
+    if type(exp) not in (int, float):
+        return False
+    try:
+        if not math.isfinite(exp):
+            return False
+    except OverflowError:
+        return False
+    constraints = grant.get("constraints", {})
+    if not isinstance(constraints, dict):
+        return False
+    for tool, pins in constraints.items():
+        if tool not in allow or not isinstance(pins, dict):
+            return False
+        for arg, values in pins.items():
+            if not isinstance(arg, str) or not isinstance(values, list):
+                return False
+            if any(not isinstance(v, str) or not v.strip() for v in values):
+                return False
+    return "parent" not in grant or isinstance(grant["parent"], str)
 
 
 def decode_grant(
@@ -76,11 +111,9 @@ def decode_grant(
     if _depth > MAX_DELEGATION_DEPTH:
         return None
     grant = decode(token, secret, check_signature=check_signature)
-    if grant is None or grant.get("type") != "grant":
+    if not valid_grant(grant):
         return None
-    if not isinstance(grant.get("allow"), list):
-        return None
-    if check_expiry and float(grant.get("exp", 0)) < time.time():
+    if check_expiry and grant["exp"] <= time.time():
         return None
     if "parent" not in grant:
         return grant
@@ -98,13 +131,21 @@ def decode_grant(
 
 
 def _narrows(child: dict, parent: dict) -> bool:
-    if child.get("task_id") != parent.get("task_id"):
+    if any(child.get(k) != parent.get(k) for k in ("task_id", "task", "user")):
         return False
     if not set(child["allow"]) <= set(parent["allow"]):
         return False
     if float(child.get("exp", 0)) > float(parent.get("exp", 0)):
         return False
     child_pins = child.get("constraints", {})
+    for sink, key in (("send_email", "attachment"), ("release_fields", "source_ref")):
+        if sink not in child["allow"]:
+            continue
+        # Missing resource permission is empty, including in legacy grants.
+        assigned = child_pins.get(sink, {}).get(key, [])
+        permitted = parent.get("constraints", {}).get(sink, {}).get(key, [])
+        if not set(assigned) <= set(permitted):
+            return False
     for tool, pins in parent.get("constraints", {}).items():
         if tool not in child["allow"]:
             continue

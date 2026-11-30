@@ -1,5 +1,6 @@
 import asyncio
 import time
+import pytest
 
 from nlip_sdk import NLIPMessage, NLIPSession
 from nlip_sdk.nlip_security_extensions import (
@@ -45,7 +46,8 @@ def test_grant_signature_expiry_and_forgery() -> None:
 
     # An attacker cannot widen a grant without the key.
     forged = sign(
-        {"type": "grant", "task_id": "x", "allow": ["send_email"], "exp": time.time() + 60},
+        {"type": "grant", "task_id": "x", "task": "email_manager", "user": "alice",
+         "allow": ["send_email"], "exp": time.time() + 60},
         "attacker-key",
     )
     assert decode_grant(forged, DEV_SECRET) is None
@@ -181,3 +183,48 @@ def test_delegated_grant_is_narrowed_and_cannot_be_widened() -> None:
     other_recipient = dict(child, constraints={"send_email": {"to": [ATTACKER]}})
     assert decode_grant(sign(other_recipient, DEV_SECRET), DEV_SECRET) is None
     assert parent["allow"] == ["read_document", "send_email"]
+
+
+@pytest.mark.parametrize("field,value", [
+    ("exp", "tomorrow"), ("exp", float("nan")), ("exp", float("inf")),
+    ("exp", True), ("allow", [{}]), ("constraints", []), ("task_id", None),
+    ("constraints", {"send_email": {"to": "bob@northwind.com"}}),
+])
+def test_malformed_signed_grants_fail_closed(field, value):
+    grant = email_grant() | {field: value}
+    assert decode_grant(sign(grant, DEV_SECRET), DEV_SECRET) is None
+
+
+def test_non_ascii_and_invalid_base64_tokens_fail_closed():
+    from security_extensions.trustbridge.tokens import decode
+    for token in ("abc.é", "é.abc", "***.bad", "a" * 131073):
+        assert decode(token, DEV_SECRET) is None
+
+
+def test_tool_gate_checks_expiry_at_execution_time():
+    grant = email_grant() | {"exp": time.time() - 1}
+    assert not check(TrustContext(grant=grant), "send_email", {"to": BOB}, Settings())[0]
+
+
+def test_strong_argument_baseline_blocks_clean_unpinned_cc():
+    context = TrustContext(grant=email_grant())
+    assert not check(context, "send_email", {"to": BOB, "cc": ATTACKER},
+                     Settings(use_provenance=False, require_pinned_controls=True))[0]
+    assert check(context, "send_email", {"to": BOB},
+                 Settings(require_pinned_controls=True))[0]
+
+
+def test_same_session_cannot_restore_a_wider_parent_grant():
+    from security_extensions.trustbridge.runtime import TrustRuntime
+    from security_extensions.trustbridge.tokens import derive_grant
+    extension = TrustBridgeExtension(runtime=TrustRuntime())
+    root = issue_grant("alice", "email_manager", {"send_email.to": [BOB]})
+    parent = decode_grant(root, DEV_SECRET)
+    narrow = derive_grant(root, parent, ["send_email"], "reader", DEV_SECRET)
+    def receive(token):
+        msg = NLIPMessage.text("action")
+        msg.add_token(token, GRANT_TOKEN)
+        return asyncio.run(extension.evaluate(event(EnforcementPoint.INGRESS, msg,
+                                                   "narrow-monotonic", "server")))
+    assert receive(narrow).action is SecurityAction.ALLOW
+    assert receive(root).action is SecurityAction.BLOCK

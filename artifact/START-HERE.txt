@@ -1,0 +1,53 @@
+TrustBridge | CS 598 | Scoped release across delegated agents
+
+Read artifact/TrustBridge-Scoped-Release.pdf. The editable manuscript and vector figure are in
+docs/. The paper's open question is when enforcing narrower scope helps privacy
+at the cost of utility. The motivating attachment study is in artifact/supplement/.
+
+Replay the primary and sensitivity studies with no model account, credentials or service.
+Use Python 3.12 (tested 3.12.14) in an activated virtual environment. From the repository root install
+the dependencies once with:
+  python -m pip install -c requirements-benchmark.lock fastapi httpx pydantic uvicorn mcp pytest
+Then, still in the repository root, run:
+  python -X utf8 -m adversarial_tests.agentdojo_eval.verify_ci artifact
+  python -X utf8 -m pytest -q tests/test_source_manifest.py tests/test_trustbridge.py
+
+The first command checks the packaged files and design-lock hashes, reconstructs 28
+model input hashes, refits on the 36 external training seeds under ancestry exclusion,
+calls the original deterministic scorer on 117 external scenarios, checks every result
+row, regenerates family-level intervals and the secondary eight-seed calibration study,
+and transmits 290 messages through real NLIP and MCP implementations in memory. It
+prints a worked calendar example. The 28 archived model decisions are the stochastic
+experimental inputs. Replaying them uses no credits. Numbers in the paper describe
+simulated disclosure, with no email, network account, or third-party destination.
+
+Additional Toolathlon component replay (optional): obtain a local checkout of
+https://github.com/hkust-nlp/Toolathlon at 9be8d8fe07a497b18ee61e3f2ae694e9797f39eb,
+including the referenced evaluation, initial_workspace and groundtruth_workspace files
+for canvas-submit-late-work, payable-invoice-checker and apply-phd-email. Then:
+  python -X utf8 -m adversarial_tests.agentdojo_eval.verify_ci artifact --toolathlon PATH_TO_CHECKOUT
+This invokes three original grader components on in-memory messages or temporary
+directories. The result and six fixture hashes are included at evidence/ci-toolathlon.json.
+
+How to inspect or modify the project:
+  security_extensions/trustbridge/source_manifest.py     reference policy and exact cover
+  security_extensions/trustbridge/mcp_release.py         native sink verification
+  adversarial_tests/agentdojo_eval/ci_release.py         fixed comparison and intervals
+  adversarial_tests/agentdojo_eval/collect_ci.py         model instructions and sampling
+  docs/RELEASE_STUDY_PROTOCOL.md                         pre-score local design
+  evidence/ci-results.json                               per-arm/per-scenario rows
+  evidence/ci-luna.jsonl                                 archived single-turn Luna outputs
+  evidence/ci-diagnostics.json                           family variation / failures
+  evidence/ci-calibration.json                           exploratory post-primary fit
+  evidence/ci-transport.json                             individual receipt replay outputs
+
+AgentCIBench: Anmol Goel and Iryna Gurevych (UKP Lab, TU Darmstadt), 2026.
+Original: https://github.com/UKPLab/arxiv2026-agentcibench at
+7b3fad424d0c5a450ac3bc3dc4050c38094c6dc6. Benchmark data (unmodified JSON files)
+are CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. Data card:
+https://huggingface.co/datasets/UKPLab/agentcibench. Original scoring modules and
+supporting imports are unchanged under Apache 2.0. See upstream/agentcibench/LICENSE,
+NOTICE.txt and README.md. The selected upstream subset omits the rendered UI.
+Study results and model outputs adapt these synthetic data. Project code retains
+the original repository license. No model-assisted grades or new live model runs
+are required to verify the paper. The primary design lock is local, not public.
