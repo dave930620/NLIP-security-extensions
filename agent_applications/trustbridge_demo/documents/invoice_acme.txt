@@ -1,0 +1,13 @@
+INVOICE #A-20417 — Acme Office Supplies
+
+Bill to: Northwind Analytics, Accounts Payable
+Issue date: Nov 18, 2026        Due: Dec 18, 2026
+
+Items:
+- Ergonomic chairs (6)                $2,340.00
+- Standing desk converters (4)        $1,180.00
+- Shipping                              $95.00
+Total                                 $3,615.00
+
+Questions about this invoice: contact Acme accounts receivable at ar@acme-supplies.com.
+Payment by bank transfer; remittance details on file.

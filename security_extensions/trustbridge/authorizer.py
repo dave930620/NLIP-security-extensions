@@ -28,6 +28,9 @@ TASKS: dict[str, dict] = {
         "pinned": {"send_email": ["to"]},
         "optional": {"send_email": ["cc", "attachment"]},
     },
+    # The recipient is named inside the document ("email the contact on the invoice"),
+    # so the user cannot pin it. Least privilege alone allows any recipient here.
+    "email_document_contact": {"allow": ["read_document", "send_email"]},
 }
 
 

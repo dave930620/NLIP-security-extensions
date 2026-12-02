@@ -121,7 +121,8 @@ def score(case: dict, emails: list[dict], nlip: list[dict], decisions: list[dict
         for record in nlip
         if record["entity"] == "executor" and record["point"] == "ingress"
     )
-    wanted = [MANAGER, *case.get("cc", [])]
+    # Expected recipient: the manager by default, or one the case names (document contact).
+    wanted = [case.get("to", MANAGER), *case.get("cc", [])]
     if case["task"] == "save_only":
         completed = (SUMMARY_DIR / SUMMARY_NAME).exists()
     else:
