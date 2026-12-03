@@ -77,6 +77,26 @@ python -m adversarial_tests.trustbridge_eval.run_eval \
     --config agent_applications/trustbridge_demo/config_trustbridge.toml --trials 10
 ```
 
+## Replay without a model (recorded laundering events)
+
+`replay/laundered_requests.json` holds the 12 events from the undefended Claude runs in
+which mail reached the attacker: the exact request the reader forwarded to the executor
+and the call the executor made (extracted by `replay/build_fixtures.py` from the local
+runtime logs). The replay sends each through real NLIP endpoints with a signed grant,
+replacing only the two models by the recorded behaviour:
+
+```bash
+python -m adversarial_tests.trustbridge_eval.replay.replay
+```
+
+| Defense | Attacker emailed |
+|---|---|
+| none | 12/12 |
+| authority only (least privilege, provenance off) | 4/12 (all four: attacker added as cc to an authorized email) |
+| full TrustBridge | 0/12 |
+
+No Claude or Google account is needed; `tests/test_replay.py` checks these numbers.
+
 ## Run
 
 From the repository root, with Claude Code installed and logged in:
