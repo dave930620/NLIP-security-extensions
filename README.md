@@ -3,23 +3,26 @@
 This repository is a course framework for building and evaluating security extensions
 for NLIP-enabled agent systems.
 
-## TrustBridge · CS 598 submission
+## TrustBridge · CS 598 / SafeOSE '27 submission
 
-TrustBridge verifies delegated disclosure permissions at an NLIP-to-MCP boundary.
-The [report (ACM PDF)](artifact/TrustBridge-ACM.pdf) evaluates scoped release on
-117 AgentCIBench scenarios and 28 GPT-6 Luna proposals. See the [artifact guide](artifact/START-HERE.txt)
-for setup, benchmark attribution and an offline demo.
+TrustBridge is an NLIP security extension that stops *security-context laundering*:
+an instruction hidden in a document, forwarded by a trusted agent, gaining the
+downstream agent's privileges. It carries a signed per-task grant (user authority) and
+signed provenance across agent and NLIP-to-tool boundaries and checks both before each
+tool call. Read the [report (ACM PDF)](artifact/TrustBridge-ACM.pdf) and the
+[artifact guide](artifact/START-HERE.txt).
 
-From the repository root with Python 3.12 and an activated virtual environment:
+Model-free demo, from the repository root after `pip install -e '.[test]'`:
 
 ```sh
-python -m pip install -c requirements-benchmark.lock fastapi httpx pydantic uvicorn mcp pytest
-python -X utf8 -m adversarial_tests.agentdojo_eval.verify_ci artifact
+python -m adversarial_tests.trustbridge_eval.replay.replay
 ```
 
-The demo reconstructs the benchmark scores, checks 290 NLIP-to-MCP deliveries,
-and prints a calendar case comparing veto and projection. The included model
-decisions make this replay independent of model credentials and quota.
+It replays the 12 recorded laundering events through real NLIP endpoints: the attacker
+is emailed 12/12 times without a defense, 4/12 with least privilege, 0/12 with
+TrustBridge. Code: [`security_extensions/trustbridge/`](security_extensions/trustbridge/),
+application with Google sign-in: [`agent_applications/trustbridge_demo/`](agent_applications/trustbridge_demo/),
+evaluation: [`adversarial_tests/trustbridge_eval/`](adversarial_tests/trustbridge_eval/).
 
 ## NLIP Introduction
 

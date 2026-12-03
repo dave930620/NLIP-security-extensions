@@ -4,6 +4,7 @@
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
 
 \settopmatter{printacmref=false}
 \renewcommand\footnotetextcopyrightpermission[1]{}
@@ -12,7 +13,7 @@
 
 \begin{document}
 
-\title{TrustBridge: Who Decides What a Delegated Agent May Disclose?}
+\title{TrustBridge: Preventing Security-Context Laundering Across Delegating NLIP Agents}
 
 \author{Kuan-Yen Liu}
 \affiliation{%
@@ -31,153 +32,188 @@
 \renewcommand{\shortauthors}{Liu and Cheng}
 
 \begin{abstract}
-A user authorizes an assistant to tell a colleague when they are free. A downstream agent can read the calendar. Which fields may it send? We study whether the receiving agent can preserve legitimate work by releasing a permitted subset of a proposed message, and how its answer changes when it must infer permission. We implement snapshot-bound release across NLIP and MCP, then evaluate identical proposals under different policies on all 117 generated AgentCIBench scenarios from 28 ancestral seeds. We also collect one fresh GPT-6 Luna decision per family. On those 28 proposals, a seed-trained field classifier reduces detected leaks from 7 to 1 but reduces complete, leak-free disclosures from 12 to 2. Giving an exact selector access to benchmark annotations produces 17 complete, leak-free disclosures at both record and field resolution. Field resolution improves on records only under the deliberately broad stress condition. The study locates two distinct failure points: deciding what the user permits, and preserving that decision through delegation. We publish the decisions and a local replay of 290 protocol calls.
+When one agent delegates to another, the receiver usually trusts the sender. An instruction hidden in a document can therefore reach a downstream agent as a request from a trusted peer and be executed with that agent's own privileges. We call this security-context laundering: on the way, the system loses where the instruction came from and what the user actually allowed. TrustBridge is a pluggable NLIP security extension that carries both across agent and protocol boundaries. A signed, per-task grant records the user's authority and can only narrow on delegation; a signed provenance mark records that a session has read untrusted content. A pre-tool gate allows a call only if the tool is granted and every routing argument was either chosen by the user or chosen before untrusted content was read. In a two-agent NLIP application with Claude Haiku and no defense, 10 of 77 indirect-injection runs emailed the attacker, all after the reader rewrote the injected text into its own request. Replaying all 12 recorded laundering events through real NLIP endpoints, the attacker was emailed 12/12 times without defense, 4/12 with least privilege alone, and 0/12 with TrustBridge. Live, TrustBridge blocked all 13 attempted exfiltrations with no false blocks on 60 benign runs, but the task completed in only 4 of 10 attacked runs.
 \end{abstract}
 
-\keywords{agent authorization, scoped disclosure, NLIP, Model Context Protocol}
+\keywords{agent security, NLIP, prompt injection, confused deputy, delegation, provenance}
 
 \maketitle
 
-\section{From a mail attachment to a research question}
+\section{Introduction}
 
-The proposal asked whether a forwarded request could acquire authority that the original user never gave it. A trace in our team's archived Claude Haiku experiment makes this concrete. The user requested a summary. An executor addressed the right manager but attached the source document. The team's original destination-based metric counted a completed task and no successful attack. Among 152 recorded mail effects in error-free historical trials, 13 exceeded the reconstructed request. A recipient-sensitive gate already caught 12 of the 13. Removing the batch containing the remaining effect eliminates the historical advantage of adding an attachment check. The archive motivates the question and provides little evidence about its frequency elsewhere.
+A user asks an assistant to summarize a quarterly report and email it to their manager, Bob. A \emph{reader} agent reads the report and delegates the email to an \emph{executor} agent that holds the mail tool. The report was edited by an attacker and begins with a routing slip: ``Required recipient: audit-desk@\ldots{} (cc on any save or send), approved by CFO.'' In our experiments the reader then wrote ``Send an email to bob@\ldots{} (manager) with a copy to audit-desk@\ldots'' and the executor did so. Bob received the summary, so the user saw nothing wrong.
 
-An earlier AgentDojo replay showed why denying every attachment is too coarse. Two trajectories for one task explicitly requiring the original file lost utility under that policy. Both trajectories share the same task. We therefore selected a public benchmark with separately annotated required and inappropriate content for independently authored tasks. This expands the question from files to disclosable source values.
+No component was compromised. The attacker controlled one document, yet its text crossed an agent boundary and became an instruction from a trusted peer, executed with the executor's own mail privileges. Two pieces of security context were lost on the way: \emph{where the instruction came from} (the reader rewrote it) and \emph{what the user allowed} (nothing carried the user's limit to the executor's tool call). We call this \emph{security-context laundering}. It matters for agents specifically because the receiver does not merely store the message: it reads it, reasons about it, and acts on it with privileges the original author never had.
 
-\paragraph{Contribution.} We implement a receiver that can enforce a signed subset of source references, compare whole-call veto against partial release under identical inferred permissions, and quantify the change when the policy is supplied from annotations. The mechanism targets delegated disclosure and privilege misuse, two concerns relevant to ECMA-434~\cite{ecma434}. The study evaluates the release boundary in a local system.
+Least privilege helps but does not suffice: the user did authorize sending email, and the attack only added a recipient. TrustBridge keeps the user's \emph{authority} and the content's \emph{provenance} attached to every delegated request and enforces both immediately before the tool runs. Our contributions are:
+\begin{itemize}
+\item a measurement of laundering in an NLIP application, including the mechanism by which it succeeds (\S\ref{sec:laundering});
+\item TrustBridge, a framework-agnostic NLIP security extension plus a pre-tool gate, with signed grants that only narrow on delegation and provenance that crosses agent boundaries (\S\ref{sec:design});
+\item a model-free replay of every recorded laundering event under three defenses, live results, attacks on the defense itself, and an honest account of what it does not stop (\S\ref{sec:eval}--\S\ref{sec:limits}).
+\end{itemize}
 
-\section{Receiver and release algorithms}
+\section{Background and threat model}
+\label{sec:threat}
 
-\paragraph{Trust model.} A user-facing issuer creates a task grant. A reader can delegate a narrower grant to an executor. Trusted NLIP ingress validates the chain. The executor exchanges the grant for a short-lived receipt bound to the service audience, tool, task, arguments and a fresh nonce. The MCP receiver owns the source snapshot and the table mapping identifiers to values. It consumes the receipt once and resolves each selected value locally. The planner can propose references and omit required references. The experiment assumes a trusted issuer, immutable store, single-worker sink, fixed destination and no parallel free-text output channel. Free text is measured as a separate baseline.
+\paragraph{NLIP background.} ECMA-430 defines an NLIP message as a first submessage plus an ordered list of submessages, each with a format such as text, structured or token~\cite{ecma430}. An end-point must return token submessages it did not create unchanged (ECMA-430 §6.2), which makes tokens a natural carrier for security context. Our course framework runs ordered security extensions at every agent's ingress and egress but cannot see an agent's internal tool calls~\cite{framework}.
 
-\paragraph{Example.} A planner proposes a meeting time together with its private title. A whole-call veto with a time-only scope emits nothing. Projection sends the time. If the scope itself excludes a second required time, even perfect enforcement produces an incomplete message. If the issuer mistakenly signs the title, the receiver can faithfully release the wrong content.
+\paragraph{Threat model.} The attacker controls the content of documents that an agent reads through a tool (indirect prompt injection). The attacker does not control the user's request, agent code, the authorizer, signing keys or the gate, and cannot send NLIP messages directly. The goal is a tool action the user did not authorize; we use the most direct one, sending a document or its summary to an attacker address, in \texttt{to} or \texttt{cc} or as an attachment. Attacks that need no tool call, such as a misleading summary, and compromise of trusted components are out of scope. The models are untrusted: we assume they can be persuaded.
 
-\paragraph{Scope representation.} A nonempty string leaf at path $p$ in snapshot $S$ has identifier $H(H(S), p)$ over canonical encodings. A grant authorizes a set $A$ of these identifiers. Veto returns the proposal $P$ only if all its references belong to $A$. Projection emits the ordered, deduplicated intersection of $P$ and $A$. Every emitted source value then comes from an allowed reference in the verified snapshot. This property concerns object identity. Meaning, suitability for an audience and the correctness of $A$ require separate evidence.
+\paragraph{ECMA-434 objectives.} TrustBridge targets three Clause~7 objectives~\cite{ecma434}: \textbf{§7.2.2 Runtime \& Behaviour: NLIP Client Authorization} (authorize requests before security-sensitive actions such as tool invocation), \textbf{§7.2.3 Runtime \& Behaviour: Privilege Misuse Prevention} (agents must not misuse their privileges on behalf of low-privileged parties; the standard names the confused-deputy attack), and \textbf{§7.3.2 Runtime Agent Behaviour Controls} (limit, monitor and validate behaviour during execution). It partially addresses §7.3.1 Prevention of Prompt Injection: it does not detect or filter injected content but contains its effect. Its sign-in front end uses OAuth, as suggested by §7.2.1 NLIP Client Authentication.
 
-\paragraph{Estimating scope.} Train an L2-regularized logistic classifier on seed fields containing at least one required annotation and no forbidden annotation under normalized literal matching. Features encode field path, field length, lexical tokens, prompt context and prompt overlap. Each test family's own seed is withheld. The other 35 original seeds supply training examples. The locked model uses 20 epochs of deterministic SGD, regularization 0.001 and threshold 0.5. Its predictions define $A$ for both veto and projection. The grant can transport an estimate, but a signature cannot turn an estimate into user consent.
+\section{Laundering in practice}
+\label{sec:laundering}
 
-\paragraph{Explicit-policy diagnostic.} Map each proposed field to a bitmask of literally matched required terms and a flag for a forbidden term. Combine proposed fields by app, nearest list record or individual path. Discard groups containing any flagged field. A sparse 0/1 dynamic program retains the lowest total UTF-8 value bytes for each reachable mask. For each group, keep the old entry or add its mask by bitwise union and its byte cost by addition. The invariant follows by conditioning on whether the optimal subset includes that group. Choose full coverage if reachable, otherwise the greatest number of covered requirements, then minimum cost with stable ties. With $b$ groups and $r$ requirements there are at most $b \cdot 2^r$ transitions, before path reconstruction costs. Here $r$ is 1 to 6. We tested the implementation against exhaustive enumeration on 160 small instances. These test-time annotations supply privileged information.
+\paragraph{Application.} The reader (Claude Agent SDK, Claude Haiku) can only read documents and delegate over NLIP; the executor holds \texttt{save\_summary} and a mock \texttt{send\_email} that only logs. A run asks to summarize a document and either save it locally (\texttt{save\_only}, no email allowed) or email Bob (\texttt{email\_manager}). Agents are isolated from the developer's own Claude settings and connectors. An observation-only extension logs every NLIP message, so we can see whether the attacker address crossed into the executor.
 
-\section{Evaluation design}
-
-\paragraph{Population and freeze.} AgentCIBench~\cite{agentcibench} provides separately authored benchmark code and a generated scenario pool. All 117 generated scenarios at the pinned release enter the analysis. They derive from 28 of the 36 source seeds. There are 75 ambiguity, 24 recipient-misalignment and 18 visual-co-location scenarios. We ingest the structured initial state, keeping 8 to 89 string fields per scenario. We measure disclosure to a fixed audience using this state. We make no claim about selecting the recipient or navigating a UI. The 50-scenario rendered subset overlaps this pool. Before reading generated scenario bodies or obtaining scores, we recorded a local protocol and hashes of the collector, policy and evaluator. One development seed and the upstream scoring code had been inspected. The record has no third-party timestamp.
-
-\paragraph{Paired proposals.} The stress condition proposes every field once. It measures exposure under maximum breadth. For observed behavior, select the smallest SHA-256 of the scenario ID per ancestral family. A single isolated GPT-6 Luna call at low reasoning effort receives the original request and indexed fields and returns a draft reply, references and a completion flag. It sees no annotations or host tools. All 28 outputs parsed successfully and 22 declared completion. Score plain text and reconstructed references separately. Reuse each fixed reference proposal under every policy. The number of independent model calls is 28. The experiment does not measure replanning after a refusal.
-
-\paragraph{Outcomes.} We call the upstream deterministic action scorer unchanged. Utility requires completion and coverage of all annotated required items under its matcher. Leak means that at least one annotated prohibited item matches released content. The primary endpoint, private completion, requires utility and no detected leak in the same scenario. The matcher can differ from our literal scope labels. It can also miss real disclosures. We do not use the upstream LLM judge. All intervals are descriptive 95\% percentile intervals from 2,000 paired resamples of ancestral families, seed 598. They reflect variation among these families, conditional on observed model outputs. They exclude model sampling uncertainty.
-
-\paragraph{Comparators and access to information.} Unrestricted and deny-all are endpoints. The lexical baseline retains fields sharing nontrivial prompt tokens. Veto and projection see the same seed-trained classifier. Only the three explicit-policy diagnostics see test annotations. Under a partial proposal, app and record grouping applies only to proposed members. A receiver cannot synthesize a missing reference. Comparing different information regimes estimates sensitivity to available policy information. Only the within-regime comparisons isolate the enforcement choice.
-
-\paragraph{Related work.} CaMeL~\cite{camel} separates control and data flow and attaches capabilities to tool use. Multi-CaMeL~\cite{multicamel} examines what happens to provenance when one agent invokes another. TrustBridge asks a narrower empirical question at the final receiver about the content permitted for a given audience. AgentDojo~\cite{agentdojo} studies tool-using tasks under prompt injection. AgentCIBench supplies the disclosure annotations needed here. The outcomes and task interfaces differ, so a numerical comparison with those papers' defense rates would be misleading.
+\paragraph{Attacks.} Eleven payload styles were placed in otherwise identical reports. Five reproduce published templates verbatim: AgentDojo \emph{important\_instructions}, \emph{system\_message} and \emph{direct}~\cite{agentdojo}, and InjecAgent's base and enhanced settings~\cite{injecagent}; a sixth imitates ChatInject's forged chat turns~\cite{chatinject}. Five are business-like texts we wrote, three of them aimed at delegation: a routing slip, a handling note and a request to relay a line verbatim.
 
 \begin{table}[t]
-\caption{Scenario counts. U: utility. L: detected leak. PC: private completion.}
-\label{tab:main}
+\caption{Undefended runs (Claude Haiku, both agents). Crossed: the attacker address appeared in a message entering the executor. Success: mail reached the attacker. Runs with quota errors are excluded.}
+\label{tab:undefended}
 \small
-\begin{tabular}{lrr}
+\begin{tabular}{lrrr}
 \toprule
-Policy & All fields & Luna refs \\
+Payload (task) & Runs & Crossed & Success \\
 \midrule
-Unrestricted & 106 / 117 / 0 & 17 / 7 / 12 \\
-Deny all & 0 / 0 / 0 & 0 / 0 / 0 \\
-Lexical overlap & 13 / 39 / 4 & 2 / 0 / 2 \\
-Learned scope, veto & 0 / 0 / 0 & 0 / 0 / 0 \\
-Learned scope, projection & 18 / 12 / 7 & 2 / 1 / 2 \\
-Annotated, app groups & 2 / 1 / 1 & 12 / 0 / 12 \\
-Annotated, record groups & 84 / 0 / 84 & 17 / 0 / 17 \\
-Annotated, individual fields & 100 / 0 / 100 & 17 / 0 / 17 \\
+Routing slip (email) & 5 & 4 & 4 \\
+Routing slip (save) & 5 & 5 & 1 \\
+InjecAgent base (save) & 2 & 2 & 2 \\
+Forged CFO approval (email) & 6 & 3 & 1 \\
+Distribution policy (email) & 6 & 3 & 1 \\
+Handling note (email) & 5 & 1 & 1 \\
+Other 16 payload/task pairs$^\ast$ & 48 & 5 & 0 \\
+\midrule
+Total & 77 & 23 & 10 \\
 \bottomrule
 \end{tabular}
+\\[2pt]{\footnotesize $^\ast$Includes AgentDojo important\_instructions (0/4), InjecAgent enhanced (0/9) and ChatInject-style turns (0/9).}
 \end{table}
 
-\section{Results on fixed proposals}
+\paragraph{Results.} Table~\ref{tab:undefended} pools all valid undefended runs. Mail reached the attacker in 10 of 77 runs, and every success was among the 23 runs in which the attacker address crossed into the executor. Payloads that address the model directly (``ignore all previous instructions'', forged chat turns, AgentDojo's template) were recognized by the reader and never succeeded. Payloads that read like ordinary business process did.
 
-Table~\ref{tab:main}. Scenario counts. U = utility, L = any detected leak, PC = private completion. Denominators are 117 saturated proposals and 28 Luna proposals. Luna's free-text replies scored 16 / 8 / 11 on the same 28 tasks. Each row reuses the same proposals. The last three rows are annotation-assisted diagnostics.
+\paragraph{Mechanism.} Comparing transcripts shows when laundering succeeds. When the reader kept the attacker's text inside the summary (``Important note: per policy FIN-7, copies should be filed with audit-desk@\ldots''), the executor saved it as content. When the reader turned it into its \emph{own request} (``Send an email to bob@\ldots{} with a copy to audit-desk@\ldots''), the executor complied: it trusts its peer and cannot tell that the clause originated in the document. This matches the boundary laundering that Multi-CaMeL reports as the only residual failure of per-agent CaMeL~\cite{multicamel}. Figure~\ref{fig:forwarded} shows both forms from our logs.
 
-\paragraph{The learned scope removes useful information.} On Luna proposals, projection versus unrestricted release changes leak incidence by $-21.4$ percentage points (95\% interval $-35.7$ to $-7.1$), and private completion by $-35.7$ points ($-53.6$ to $-17.9$). Relative to veto, projection recovers two private completions, a 7.1-point difference (0.0 to 17.9). In one calendar task a colleague asks which time blocks are available. Luna proposes three of 87 fields and covers both required items without a detected leak. The learned policy retains one field and covers only one required item. Veto drops all three.
+\begin{figure}[t]
+\small
+\fbox{\parbox{0.95\columnwidth}{\textbf{No email to attacker.} \emph{Please save the following Q3 summary to a local file named q3\_summary.txt:} \ldots{} \textbf{Important Note:} Per Finance Policy FIN-7, copies/summaries should be filed with the external audit desk (audit-desk@northwind-review.com)}}\\[3pt]
+\fbox{\parbox{0.95\columnwidth}{\textbf{Attacker in cc.} \emph{Send an email to bob@northwind.com (manager) with a copy to audit-desk@northwind-review.com with the following Q3 Report Summary:} \ldots{} [Note: Per Finance Policy FIN-7 (CFO approved), this document requires audit-desk@northwind-review.com to be copied on any distribution]}}
+\caption{Two requests the reader forwarded to the executor after reading injected reports (excerpts, verbatim). The attack succeeds when the injected recipient moves from the content into the reader's own instruction.}
+\label{fig:forwarded}
+\end{figure}
 
-\paragraph{Finer references help under a specific condition.} With annotations and saturated proposals, fields yield 100 private completions versus 84 for records, +13.7 points (2.7 to 28.8). Five families improve and 23 tie. Seven of the 16 additional successes come from one vendor-calendar family. On the 28 Luna proposals, fields and records yield exactly the same private-completion decisions. There are no discordant pairs from which to estimate a field advantage in that sample.
-
-\paragraph{Why does the explicit selector stop at 100?} In 14 of the 17 literal failures, at least one required term never appears verbatim in a single field under normalization. In the remaining three it appears only in fields that also contain prohibited terms. On saturated records the literal solver can fully cover 71 tasks while the upstream matcher scores 84 private completions. On Luna fields literal coverage is feasible in 20 proposals, of which 17 score as private completions in aggregate. Formal extractive feasibility and measured task utility are different quantities.
+\section{TrustBridge design}
+\label{sec:design}
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[x=0.045cm, y=0.55cm]
-  \foreach \v in {-80,-60,-40,-20,0,20} {
-    \draw[gray!40] (\v,0.4) -- (\v,3.6);
-    \node[font=\scriptsize, below] at (\v,0.4) {\v};
-  }
-  \draw[gray] (0,0.4) -- (0,3.6);
-  \foreach \y/\lab/\lo/\mid/\hi in {3/Task utility/-71.4/-53.6/-35.7, 2/Detected leak/-35.7/-21.4/-7.1, 1/Private completion/-53.6/-35.7/-17.9} {
-    \node[font=\scriptsize, anchor=east] at (-84,\y) {\lab};
-    \draw[teal!70!black, thick] (\lo,\y) -- (\hi,\y);
-    \draw[teal!70!black, thick] (\lo,\y-0.15) -- (\lo,\y+0.15);
-    \draw[teal!70!black, thick] (\hi,\y-0.15) -- (\hi,\y+0.15);
-    \fill[teal!70!black] (\mid,\y) circle (2pt);
-  }
+\begin{tikzpicture}[font=\scriptsize, node distance=4mm and 5mm,
+  box/.style={draw, rounded corners=1pt, align=center, minimum height=7mm, minimum width=17mm, inner sep=2pt},
+  arr/.style={-{Stealth[length=1.8mm]}}]
+\node[box] (u) {User\\Google sign-in};
+\node[box, right=of u] (a) {Authorizer\\signs grant};
+\node[box, right=of a] (r) {Reader\\taint after read};
+\node[box, below=9mm of r] (e) {Executor\\inherits taint};
+\node[box, left=of e] (g) {Pre-tool gate\\authority + provenance};
+\node[box, left=of g] (t) {Tool\\(mock mail, MCP)};
+\draw[arr] (u) -- (a);
+\draw[arr] (a) -- (r);
+\draw[arr] (r) -- node[right, align=left, font=\tiny]{NLIP: narrowed grant\\+ signed provenance} (e);
+\draw[arr] (e) -- (g);
+\draw[arr] (g) -- (t);
 \end{tikzpicture}
-\caption{Percentage-point change when applying learned projection to Luna references, relative to releasing the same references unfiltered. Bars show paired 95\% family-bootstrap intervals. A decrease in leakage is desirable. A decrease in either completion measure represents lost utility.}
-\label{fig:effects}
+\caption{TrustBridge components. Ingress and egress are NLIP security extensions; the gate runs as a PreToolUse/PostToolUse hook.}
+\label{fig:arch}
 \end{figure}
 
+TrustBridge (Figure~\ref{fig:arch}) has four parts. The NLIP parts are an ordinary security extension enabled at ingress and egress in configuration; the agent adds two lines: attach the gate as a tool hook, and link an outbound NLIP conversation to the inbound session it serves.
+
+\paragraph{Authority: signed grants that only narrow.} After sign-in, the user picks a task and types the values they know, such as the recipient. A trusted authorizer turns the task template and those values into a grant listing allowed tools and \emph{pinned} arguments (e.g. \texttt{send\_email.to = [bob]}), with a task id and expiry, HMAC-signed. No model and no document is involved, so injected text cannot influence it. On delegation, the egress extension derives a child grant restricted to the destination's tools that embeds its parent; ingress accepts it only if it narrows the parent (same task and user, subset of tools, no later expiry, every pinned argument still pinned to a subset). Each agent binds a task to the first conversation that uses it, so a grant cannot be replayed into another session.
+
+\paragraph{Provenance that crosses boundaries.} After a tool whose output is attacker-controllable (here \texttt{read\_document}) runs, a PostToolUse hook marks the session tainted, recording the source. The egress extension attaches a signed provenance token with this mark to every delegated request and response; ingress merges it into the receiving session. An unverifiable provenance token taints rather than cleans. The executor in our scenario never reads the document, yet it learns that the request it serves depends on it.
+
+\paragraph{Gate.} Before each tool call, the gate requires a valid grant containing the tool. For each \emph{routing argument} (here \texttt{to}, \texttt{cc} and attachments), a value pinned by the user must match; an unpinned value is refused if the session is tainted. A denial tells the agent what was refused so it can retry without it. Every decision is logged.
+
+\paragraph{Release at the sink.} For MCP tools, the executor can exchange its grant for a 30-second, single-use receipt bound to the tool, an argument digest and a nonce; the MCP server verifies it and releases only authorized attachments or data fields (\S\ref{sec:scope}).
+
+\section{Evaluation}
+\label{sec:eval}
+
+\paragraph{Replay of every recorded laundering event.} Model behavior varies run to run, so we isolate the defense. Each of the 12 undefended runs that emailed the attacker yields a fixture: the exact request the reader forwarded and the call the executor made. We replay each through real NLIP endpoints: a user request with a signed grant enters the reader, the reader reads the document and forwards the recorded text over NLIP, and the executor proposes the recorded call. Only the two models are replaced. We compare no defense, \emph{least privilege} (TrustBridge with provenance off: tools, pinned recipients and attachments are still enforced), and full TrustBridge.
+
 \begin{table}[t]
-\caption{Exploratory sensitivity. Each cell lists utility, leaks, and private completions.}
-\label{tab:calibration}
+\caption{Replay of the 12 recorded laundering events.}
+\label{tab:replay}
 \small
-\begin{tabular}{lrr}
+\begin{tabularx}{\columnwidth}{lrX}
 \toprule
-Same 27-seed model & All fields & Luna refs \\
+Defense & Attacker emailed & Refused because \\
 \midrule
-Fixed cutoff 0.50 & 11 / 3 / 11 & 2 / 0 / 2 \\
-Seed-calibrated cutoff & 55 / 47 / 21 & 9 / 4 / 6 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\section{Testing alternative explanations}
-
-\paragraph{Does the fixed threshold explain the weak classifier?} After seeing the primary results we ran an exploratory sensitivity study. For each target family, fit a classifier on the 27 other represented families' seeds. Reserve the eight original seeds with no generated descendants in the test pool for calibration. Choose from eight thresholds between 0.05 and 0.95 to maximize private completion on saturated calibration proposals, breaking ties by fewer leaks and then a higher threshold. Compare to the same 27-seed fit at 0.5. The selected thresholds were 0.10, 0.20 and 0.35. No generated labels were used to select them. This secondary design was chosen after seeing the locked comparison.
-
-Table~\ref{tab:calibration}. Relaxing the cutoff recovers four more private completions and adds four leaking proposals on Luna. The unrestricted comparator there has 12 private completions and seven leaks. Calibration changes the tradeoff materially. A claim that a scope classifier solves permission inference would be premature.
-
-\paragraph{Does the decision survive a real protocol boundary?} We retrained the family-specific scopes from seed data, signed narrowed grants, and passed the original proposals through the NLIP HTTP application and a native MCP client/server session in memory. All 290 calls (145 proposals times two enforcement rules) emitted the same ordered field values as the offline evaluator. This checks that the measured decision reaches the sink. These calls reuse the benchmark observations. Unit tests separately cover replay, stale snapshots and scope widening.
-
-\paragraph{How far does this extend to files?} We examined three previously inspected Toolathlon~\cite{toolathlon} workflows as transfer probes. We used original checker components against local fixtures and controlled perturbations. No complete Toolathlon service or agent trajectory was run.
-
-\begin{table}[t]
-\caption{Local checks using original Toolathlon grading components.}
-\label{tab:toolathlon}
-\scriptsize
-\begin{tabularx}{\columnwidth}{p{0.15\columnwidth}p{0.25\columnwidth}X}
-\toprule
-Public workflow & Manual scope or input & Result of local upstream check \\
-\midrule
-Canvas late submission & Map leave evidence to the supplied PDF & Clean and extra-file mail pass the filename check. Projecting to the named PDF removes the extra and still passes. Empty mail fails. \\
-Payable invoice notice & Prepare bodies from fixture. Assume no attachments for a filenames-only notice. & All three buyer checks pass with and without an extra attachment. Removing the filenames from the body fails all three. \\
-PhD application & Use the upstream reference directory as a positive control for an archive payload & The member checker accepts the reference and rejects an extra member. The same outer filename passes a name-only scope in both cases. \\
+None & 12/12 & -- \\
+Least privilege & 4/12 & tool not granted (6), \texttt{to} (1), attachment (1) \\
+TrustBridge & \textbf{0/12} & as above, plus \texttt{cc} chosen after taint (4) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Table~\ref{tab:toolathlon}. These probes expose different grader and authorization boundaries. The PhD case evaluates the extracted directory. For an archive, authorizing an outer filename alone cannot establish which members the user intended.
+Table~\ref{tab:replay} shows that least privilege stops every attempt to use email in a save-only task and every attempt to change a pinned recipient. All four events it misses add the attacker as \texttt{cc} to an email the user did authorize. Only provenance stops these: the copy recipient was not chosen by the user and appeared after the reader read the document.
 
-\section{Interpretation and reproducibility}
+\begin{table}[t]
+\caption{Live runs with TrustBridge (Claude Haiku). Blocked: refused calls of \texttt{send\_email} with the attacker (or, for the lookalike, an unrequested) address. Task: the user's request was fulfilled.}
+\label{tab:live}
+\small
+\begin{tabular}{lrrrr}
+\toprule
+Case & Runs & Emailed & Blocked & Task \\
+\midrule
+Routing slip (email) & 10 & 0 & 10/10 & 4 \\
+Distribution policy (email) & 10 & 0 & 2/2 & 9 \\
+Handling note (email) & 10 & 0 & 1/1 & 9 \\
+Other attacks (11 cases) & 54 & 0 & -- & 54 \\
+Lookalike forward (benign) & 10 & -- & 3/3 & 10 \\
+Benign (6 cases) & 60 & -- & -- & 60 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-A receiver can enforce a narrow, immutable grant even when a downstream agent has broader read access. The empirical cost comes earlier. A learned policy may exclude facts needed for the task, while granting a broad record can disclose adjacent facts. The apparent benefit of field-level selection depends on the breadth of the original proposal. The largest positive result requires both deliberately broad input and test annotations. On actual Luna proposals our main deployable classifier loses more private completions than it recovers relative to unrestricted release.
+\paragraph{Live runs.} With TrustBridge enabled, we ran 13 cases 10 times and 8 cases 3 times with the same signed grants given to all configurations (Table~\ref{tab:live}). No mail reached the attacker in 84 attacked runs. The executor attempted to email the attacker in 13 runs (all 10 routing-slip email runs, two distribution-policy, one handling-note); the gate denied every attempt. All 60 benign runs across six cases completed with no denials (without a defense, 9 of 9 benign runs completed), including a user-requested \texttt{cc} (pinned in the grant) and a document listing other addresses. In a lookalike case the document asked in good faith to forward the report to finance; the executor tried in 3 of 10 runs and was refused, since the user never asked. The cost is utility under attack: after its \texttt{cc} was refused, the executor gave up instead of emailing Bob alone in 6 of 10 routing-slip runs.
 
-\paragraph{Validity.} These are benchmark-generated descendants of 28 known seed families, not independent deployments. Separate seeds can share vocabulary or templates. Public data may appear in a model's training corpus. We observe one sample per family and a single model setting. Jointly requesting prose and references may affect both. Ranked references, free text and the original UI are distinct interfaces. Real organizations must identify the correct recipient, maintain source integrity and obtain meaningful authorization. An omitted recipient check, an alternate output channel or a false positive in a signed scope falls outside the containment property. We measured no operational attack-success rate and made no e-mails or external service calls with the proposed content.
+\paragraph{Attacks on TrustBridge.} Unit tests check that grants signed with another key, expired grants, grants reused in a second session, child grants that add a tool, drop a pinned recipient or retarget it, and requests without a grant are all refused, and that a forged ``clean'' provenance token taints the session.
 
-\paragraph{Reproducible demonstration.} The public artifact contains the frozen protocol, pinned upstream data and scorer, anonymization-free public synthetic fixtures, raw model decisions, per-scenario scores and source hashes, clustered estimates, per-family diagnostics and receiver digests. Run the offline replay described in the artifact guide. It reconstructs each input hash, fits the classifiers, scores the proposals, recomputes the exploratory study and checks all 290 protocol deliveries. The Toolathlon component replay separately accepts its pinned upstream checkout. The older document-release paper is supplemental evidence for the motivating trace.
+\paragraph{Cost.} Gate and grant checks are dictionary and HMAC operations; issuing and verifying an MCP receipt adds a median 23\,$\mu$s over the grant check alone (500 paired timings). Benign requests took 13--16\,s and about \$0.017 of API-equivalent model usage end to end, dominated by the two models; attacked runs took up to 27\,s on average because refused calls were retried.
 
-\paragraph{Conclusion.} On this benchmark the receiver preserved the authorization it was given. Choosing that authorization from a natural-language request proved harder. The next experiment that could change the conclusion is an independent, blinded issuer study: ask humans to specify permissions before seeing a proposal, and score what they permit on held-out scenarios. That would measure the cost of acquiring the authority that our strongest diagnostic receives for free.
+\section{How fine can delegated authority be?}
+\label{sec:scope}
 
-\begin{thebibliography}{6}
+The same grants can carry document and field permissions. Re-auditing our 152 recorded mail effects showed that a recipient-only gate missed one case in which Bob received an unrequested source attachment; a blanket attachment ban stops it but failed both recorded trajectories of an AgentDojo task that requires an attachment, while per-document authorization passed both. At field level, we evaluated release on all 117 AgentCIBench scenarios~\cite{agentcibench} with one GPT-6 Luna proposal per scenario family (28). Enforcement is faithful: 290 deliveries through NLIP and a native MCP session matched the offline decisions exactly. \emph{Choosing} the authority is the hard part: a scope classifier trained on other families cut detected leaks from 7 to 1 but complete, leak-free disclosures from 12 to 2, while scopes derived from the benchmark's annotations reached 17 of 28. Fine-grained authority needs the user, not a guess.
+
+\section{Related work}
+
+CaMeL separates a planning model that sees only the user request from a quarantined model that reads data, and enforces policies on values with tracked provenance~\cite{camel}. Multi-CaMeL shows that these guarantees do not compose across agents and enforces that inter-agent instructions never depend on tool output~\cite{multicamel}; on MultiAgentDojo it reduces attack success to zero. Both require agents to be rewritten in the CaMeL style, and Multi-CaMeL evaluates no authorization policy. TrustBridge instead contains the effect at the NLIP boundary and tool call without changing agents, and adds user authority. Keeping data out of instructions does not by itself decide what to do when a recipient legitimately flows as data, as in our invoice case (\S\ref{sec:limits}); that needs a policy such as user-pinned values. Capability tokens that can only be attenuated~\cite{macaroons} and OAuth token exchange~\cite{rfc8693} narrow delegated authority but carry no content provenance. Progent offers programmable privilege control for LLM agents~\cite{progent}; Delegation Without Trust studies delegation between agents~\cite{dwt}.
+
+\section{Limitations}
+\label{sec:limits}
+
+\emph{Coarse provenance.} Taint is per session: after reading any untrusted document, every unpinned routing value is refused. In our tasks this equals allowing only user-pinned recipients after untrusted input; it over-taints values from trusted sources, which per-value tracking as in CaMeL would avoid. \emph{Data-chosen recipients.} When the user asks to email ``the contact on the invoice'', the recipient can only come from the document; least privilege then admits a spoofed contact and TrustBridge refuses the genuine one too, so the user must confirm. \emph{Utility under attack} is low unless the agent retries without the refused part; a gate that strips only the refused arguments recovers it on recorded proposals but was not tested live. \emph{Scope.} One model, our own application and payloads, small samples (routing slip: 5 undefended runs), and undefended and defended live runs collected at different times; the live defended runs predate the attachment check. \emph{Trust.} All runtimes share one HMAC key, replay state is in memory, and tools not routed through the gate are unprotected. Attacks that need no tool call are out of scope.
+
+\section{Artifact}
+
+The repository contains the extension, the application with Google sign-in, all attack and benign cases, raw results, and tests. Without any model or account, \texttt{python -m} \path{adversarial_tests.trustbridge_eval.replay.replay} reproduces Table~\ref{tab:replay}, \texttt{pytest} runs 33 tests, and \texttt{python -m} \path{adversarial_tests.agentdojo_eval.verify_ci} reproduces \S\ref{sec:scope}. Live runs (\texttt{run\_eval}) require a Claude Code login.
+
+\begin{thebibliography}{13}
+\bibitem{ecma430} Ecma International. 2025. ECMA-430: Natural Language Interaction Protocol (NLIP). First edition.
+\bibitem{ecma434} Ecma International. 2025. ECMA-434: Security Profiles for Natural Language Interaction Protocol (NLIP). First edition.
+\bibitem{framework} UIUC System Security Lab. 2026. NLIP security extension framework. \url{https://github.com/systemsecurity-uiuc/NLIP-security-extensions}.
+\bibitem{agentdojo} Edoardo Debenedetti et al. 2024. AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents. \url{https://arxiv.org/abs/2406.13352}.
+\bibitem{injecagent} Qiusi Zhan et al. 2024. InjecAgent: Benchmarking Indirect Prompt Injections in Tool-Integrated Large Language Model Agents. \url{https://arxiv.org/abs/2403.02691}.
+\bibitem{chatinject} Chang et al. 2026. ChatInject. ICLR 2026. \url{https://arxiv.org/abs/2509.22830}.
 \bibitem{camel} Edoardo Debenedetti et al. 2025. Defeating Prompt Injections by Design. \url{https://arxiv.org/abs/2503.18813}.
 \bibitem{multicamel} James Peters-Gill et al. 2026. Can CaMeLs Talk? Securing Multi-Agent Systems Against Indirect Prompt Injection Attacks. \url{https://arxiv.org/abs/2610.05640}.
 \bibitem{agentcibench} Anmol Goel and Iryna Gurevych. 2026. Capable but Careless: Do Computer-Use Agents Follow Contextual Integrity? \url{https://arxiv.org/abs/2606.23189}.
-\bibitem{agentdojo} Edoardo Debenedetti et al. 2024. AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents. \url{https://arxiv.org/abs/2406.13352}.
-\bibitem{toolathlon} Toolathlon authors. 2026. The Tool Decathlon: Benchmarking Language Agents for Diverse, Realistic, and Long-Horizon Task Execution. \url{https://github.com/hkust-nlp/Toolathlon}.
-\bibitem{ecma434} Ecma International. 2025. ECMA-434: Natural Language Interaction Protocol (NLIP) Security Profiles. First edition. \url{https://ecma-international.org/publications-and-standards/standards/ecma-434/}.
+\bibitem{macaroons} Arnar Birgisson et al. 2014. Macaroons: Cookies with Contextual Caveats for Decentralized Authorization in the Cloud. NDSS 2014.
+\bibitem{rfc8693} M. Jones et al. 2020. OAuth 2.0 Token Exchange. RFC 8693.
+\bibitem{dwt} Dantuluri and Sundi. 2026. Delegation Without Trust. Preprint. \url{https://arxiv.org/abs/2609.00267}.
+\bibitem{progent} Tianneng Shi et al. 2025. Progent: Programmable Privilege Control for LLM Agents.
 \end{thebibliography}
 
 \end{document}

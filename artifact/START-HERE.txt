@@ -1,8 +1,19 @@
-TrustBridge | CS 598 | Scoped release across delegated agents
+TrustBridge | CS 598 / SafeOSE '27 hackathon | Preventing security-context laundering
 
-Read artifact/TrustBridge-Scoped-Release.pdf. The editable manuscript and vector figure are in
-docs/. The paper's open question is when enforcing narrower scope helps privacy
-at the cost of utility. The motivating attachment study is in artifact/supplement/.
+Main report: artifact/TrustBridge-ACM.pdf (source: docs/paper/trustbridge-acm.tex).
+ECMA-434 mapping: docs/ECMA434_SCO_MAPPING.md.
+
+Attack evaluation, no model or account needed (repository root, any Python >= 3.11 env
+with the project installed: pip install -e '.[test]'):
+  python -m adversarial_tests.trustbridge_eval.replay.replay    # Table 2: 12/12, 4/12, 0/12
+  python -m agent_applications.trustbridge_demo.offline_demo    # policy cases over NLIP
+  python -m pytest -q                                           # unit tests
+Live attack runs (Tables 1 and 3) need Claude Code logged in; raw results are in
+adversarial_tests/trustbridge_eval/results/ and the procedure in that folder's README.
+
+Field-release study (report Section 6; full write-ups in
+artifact/TrustBridge-Scoped-Release.pdf and artifact/supplement/Scoped-Release-ACM.pdf;
+the attachment study is artifact/supplement/Document-Release.pdf):
 
 Replay the primary and sensitivity studies with no model account, credentials or service.
 Use Python 3.12 (tested 3.12.14) in an activated virtual environment. From the repository root install
