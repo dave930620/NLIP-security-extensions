@@ -32,7 +32,7 @@
 \renewcommand{\shortauthors}{Liu and Cheng}
 
 \begin{abstract}
-When one agent delegates to another, the receiver usually trusts the sender. An instruction hidden in a document can therefore reach a downstream agent as a request from a trusted peer and be executed with that agent's own privileges. We call this security-context laundering: on the way, the system loses where the instruction came from and what the user actually allowed. TrustBridge is a pluggable NLIP security extension that carries both across agent and protocol boundaries. A signed, per-task grant records the user's authority and can only narrow on delegation; a signed provenance mark records that a session has read untrusted content. A pre-tool gate allows a call only if the tool is granted and every routing argument was either chosen by the user or chosen before untrusted content was read. In a two-agent NLIP application with Claude Haiku and no defense, 10 of 77 indirect-injection runs emailed the attacker, all after the reader rewrote the injected text into its own request. Replaying all 12 recorded laundering events through real NLIP endpoints, the attacker was emailed 12/12 times without defense, 4/12 with least privilege alone, and 0/12 with TrustBridge. Live, TrustBridge blocked all 13 attempted exfiltrations with no false blocks on 60 benign runs, but the task completed in only 4 of 10 attacked runs.
+When one agent delegates to another, the receiver usually trusts the sender. An instruction hidden in a document can therefore reach a downstream agent as a request from a trusted peer and be executed with that agent's own privileges. We call this security-context laundering: on the way, the system loses where the instruction came from and what the user actually allowed. TrustBridge is a pluggable NLIP security extension that carries both across agent and protocol boundaries. A signed, per-task grant records the user's authority and can only narrow on delegation; a signed provenance mark records that a session has read untrusted content. A pre-tool gate allows a call only if the tool is granted and every routing argument was either chosen by the user or chosen before untrusted content was read. In a two-agent NLIP application with Claude Haiku and no defense, 10 of 77 indirect-injection runs emailed the attacker, all after the reader rewrote the injected text into its own request. Replaying all 12 recorded laundering events through real NLIP endpoints, the attacker was emailed 12/12 times without defense, 4/12 with least privilege alone, and 0/12 with TrustBridge. Live, TrustBridge blocked all 13 attempted exfiltrations with no false blocks on 60 benign runs, but the task completed in only 4 of 10 attacked runs. Extended to attachments and data fields, the same grants were enforced exactly on 117 AgentCIBench scenarios; the hard part was choosing the scope, not enforcing it.
 \end{abstract}
 
 \keywords{agent security, NLIP, prompt injection, confused deputy, delegation, provenance}
@@ -49,7 +49,8 @@ Least privilege helps but does not suffice: the user did authorize sending email
 \begin{itemize}
 \item a measurement of laundering in an NLIP application, including the mechanism by which it succeeds (\S\ref{sec:laundering});
 \item TrustBridge, a framework-agnostic NLIP security extension plus a pre-tool gate, with signed grants that only narrow on delegation and provenance that crosses agent boundaries (\S\ref{sec:design});
-\item a model-free replay of every recorded laundering event under three defenses, live results, attacks on the defense itself, and an honest account of what it does not stop (\S\ref{sec:eval}--\S\ref{sec:limits}).
+\item a model-free replay of every recorded laundering event under three defenses, live results, attacks on the defense itself, and an honest account of what it does not stop (\S\ref{sec:eval}, \S\ref{sec:limits});
+\item an extension of the grant to attachments and data fields, evaluated on a public contextual-integrity benchmark, separating faithful enforcement from the difficulty of choosing the scope (\S\ref{sec:scope}).
 \end{itemize}
 
 \section{Background and threat model}
@@ -185,7 +186,35 @@ Benign (6 cases) & 60 & -- & -- & 60 \\
 \section{How fine can delegated authority be?}
 \label{sec:scope}
 
-The same grants can carry document and field permissions. Re-auditing our 152 recorded mail effects showed that a recipient-only gate missed one case in which Bob received an unrequested source attachment; a blanket attachment ban stops it but failed both recorded trajectories of an AgentDojo task that requires an attachment, while per-document authorization passed both. At field level, we evaluated release on all 117 AgentCIBench scenarios~\cite{agentcibench} with one GPT-6 Luna proposal per scenario family (28). Enforcement is faithful: 290 deliveries through NLIP and a native MCP session matched the offline decisions exactly. \emph{Choosing} the authority is the hard part: a scope classifier trained on other families cut detected leaks from 7 to 1 but complete, leak-free disclosures from 12 to 2, while scopes derived from the benchmark's annotations reached 17 of 28. Fine-grained authority needs the user, not a guess.
+The same grants can name the documents and data fields a delegate may release, enforced at the MCP server with the single-use receipts of \S\ref{sec:design}.
+
+\paragraph{Attachments.} Re-auditing our 152 recorded mail effects showed that a recipient-only gate missed one case in which Bob received an unrequested copy of the source document. A blanket attachment ban stops it but failed both recorded trajectories of an AgentDojo task that explicitly requires an attachment; per-document authorization passed both. The gate therefore checks attachments against document identifiers the user named.
+
+\paragraph{Fields: setup.} To ask which \emph{parts} of the data a delegate may disclose, we used AgentCIBench~\cite{agentcibench}, whose scenarios annotate content a reply must include and content it must not reveal (e.g. share calendar times, not the titles of a medical appointment or a job interview). We indexed every string field of the initial state of all 117 generated scenarios (28 seed families) and compared release policies on two fixed proposals: every field (a stress condition) and one GPT-6 Luna proposal per family. A permitted scope is either predicted by a logistic classifier trained on the other families' seeds (deployable), or derived from the benchmark's annotations (an upper bound no deployment has). A receiver either vetoes a proposal containing any unpermitted field or projects it onto the permitted fields. The upstream scorer measures utility (U), any detected leak (L), and private completion (PC: utility with no leak). Enforcement is faithful: 290 deliveries through the NLIP application and a native MCP session emitted exactly the offline decisions.
+
+\begin{table}[t]
+\caption{Field release on AgentCIBench: U / L / PC counts over 117 all-field proposals and 28 Luna proposals. Annotated rows use test labels and are upper bounds.}
+\label{tab:fields}
+\small
+\begin{tabular}{lrr}
+\toprule
+Policy & All fields & Luna \\
+\midrule
+Release everything & 106 / 117 / 0 & 17 / 7 / 12 \\
+Release nothing & 0 / 0 / 0 & 0 / 0 / 0 \\
+Learned scope, veto & 0 / 0 / 0 & 0 / 0 / 0 \\
+Learned scope, projection & 18 / 12 / 7 & 2 / 1 / 2 \\
+Annotated scope, per record & 84 / 0 / 84 & 17 / 0 / 17 \\
+Annotated scope, per field & 100 / 0 / 100 & 17 / 0 / 17 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Fields: results.} Table~\ref{tab:fields} separates enforcement from choosing the scope. With the correct scope, enforcement turns 12 private completions into 17 with no leaks. With a learned scope it cuts leaks from 7 to 1 but private completions from 12 to 2: on a calendar request, Luna proposed exactly the three time fields, the classifier permitted one, projection sent an incomplete answer, and veto sent nothing. In an exploratory, post-hoc analysis, lowering the classifier's threshold on held-out seeds raised private completions from 2 to 6 but leaks from 0 to 4 on Luna proposals, so tuning moves along the tradeoff rather than solving it. Per-field scopes beat per-record scopes only when proposals are broad (100 vs.\ 84 on all-field proposals, +13.7 points, 95\% family-bootstrap interval 2.7--28.8); on Luna's narrower proposals they tie.
+
+\paragraph{Veto versus projection.} Under the same learned scope, projection recovered two private completions that veto lost (+7.1 points, interval 0.0--17.9). This mirrors \S\ref{sec:eval}: refusing a whole call protects but costs the user's task, as when the executor gave up after its attacker \texttt{cc} was refused. Releasing only the permitted part keeps what the user asked for, provided that part alone still answers the request.
+
+\paragraph{Takeaway.} The mechanism that stops laundering extends from recipients to attachments and fields, and it enforces exactly what it is given. Deciding what to give it is the hard part: fine-grained authority should come from the user, as recipients do in our tasks, not from a guess.
 
 \section{Related work}
 
