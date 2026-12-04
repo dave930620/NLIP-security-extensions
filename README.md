@@ -9,7 +9,8 @@ TrustBridge is an NLIP security extension that stops *security-context launderin
 an instruction hidden in a document, forwarded by a trusted agent, gaining the
 downstream agent's privileges. It carries a signed per-task grant (user authority) and
 signed provenance across agent and NLIP-to-tool boundaries and checks both before each
-tool call. Read the [report (ACM PDF)](artifact/TrustBridge-ACM.pdf) and the
+tool call. Read the [report (ACM PDF)](artifact/TrustBridge-ACM-Revised.pdf),
+[LaTeX source](docs/paper/trustbridge-acm.tex), and the
 [artifact guide](artifact/START-HERE.txt).
 
 Model-free demo, from the repository root after `pip install -e '.[test]'`:

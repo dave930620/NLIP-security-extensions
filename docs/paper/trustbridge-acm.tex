@@ -1,5 +1,4 @@
-% Source of artifact/TrustBridge-ACM.pdf. Build from this directory with:
-%   latexmk -pdf trustbridge-acm.tex
+% Build from this directory with latexmk -pdf trustbridge-acm.tex.
 \documentclass[sigconf,nonacm]{acmart}
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -190,31 +189,54 @@ The same grants can name the documents and data fields a delegate may release, e
 
 \paragraph{Attachments.} Re-auditing our 152 recorded mail effects showed that a recipient-only gate missed one case in which Bob received an unrequested copy of the source document. A blanket attachment ban stops it but failed both recorded trajectories of an AgentDojo task that explicitly requires an attachment; per-document authorization passed both. The gate therefore checks attachments against document identifiers the user named.
 
-\paragraph{Fields: setup.} To ask which \emph{parts} of the data a delegate may disclose, we used AgentCIBench~\cite{agentcibench}, whose scenarios annotate content a reply must include and content it must not reveal (e.g. share calendar times, not the titles of a medical appointment or a job interview). We indexed every string field of the initial state of all 117 generated scenarios (28 seed families) and compared release policies on two fixed proposals: every field (a stress condition) and one GPT-6 Luna proposal per family. A permitted scope is either predicted by a logistic classifier trained on the other families' seeds (deployable), or derived from the benchmark's annotations (an upper bound no deployment has). A receiver either vetoes a proposal containing any unpermitted field or projects it onto the permitted fields. The upstream scorer measures utility (U), any detected leak (L), and private completion (PC: utility with no leak). Enforcement is faithful: 290 deliveries through the NLIP application and a native MCP session emitted exactly the offline decisions.
+\paragraph{Evaluation setup.} AgentCIBench~\cite{agentcibench} annotates what a reply must include and what it must keep private. We indexed nonempty string fields in the initial state of all 117 generated scenarios from 28 seed families. For each scenario we scored a stress proposal containing every field. We also sampled one scenario per family by a fixed hash of the scenario identifier and asked GPT-6 Luna to propose references from the indexed state using only the task and source data. Each policy received the same proposal for a given scenario. The upstream deterministic scorer measured utility (U), any detected leak (L), and private completion (PC), which requires both utility and zero detected leaks.
+
+\paragraph{Inferring scope from a request.} We trained an L2-regularized logistic classifier to estimate which fields the request permitted. Training labels came from the benchmark's seed scenarios. A field was positive when its normalized text contained a required detail and no prohibited detail. The classifier used field paths, lexical and length features, and overlap between the request and source value. For each test family, we excluded its ancestral seed from training and used a fixed probability threshold of 0.5. Two policies enforced this same predicted scope. Whole-call veto refused a proposal containing any out-of-scope reference. Projection kept only the references inside the scope, in proposal order. A simpler text baseline retained fields with nontrivial token overlap with the request.
+
+\paragraph{Supplying scope from annotations.} To measure what the receiver could recover given task-specific policy information, we mapped benchmark annotations to literal matches in the proposed source values. We grouped references by application, source record, or individual field. After discarding groups with a literal match to a prohibited detail, a bitmask dynamic program chose groups that covered the most required details, breaking ties by the fewest UTF-8 bytes released. The upstream matcher scored utility and leakage on the resulting disclosure.
 
 \begin{table}[t]
-\caption{Field release on AgentCIBench: U / L / PC counts over 117 all-field proposals and 28 Luna proposals. Annotated rows use test labels and are upper bounds.}
+\caption{Disclosure on AgentCIBench. Cells give U / L / PC counts for 117 all-field proposals and 28 Luna decisions. Annotated rows use test labels.}
 \label{tab:fields}
 \small
 \begin{tabular}{lrr}
 \toprule
 Policy & All fields & Luna \\
 \midrule
+Luna free text & -- & 16 / 8 / 11 \\
 Release everything & 106 / 117 / 0 & 17 / 7 / 12 \\
 Release nothing & 0 / 0 / 0 & 0 / 0 / 0 \\
+Lexical overlap & 13 / 39 / 4 & 2 / 0 / 2 \\
 Learned scope, veto & 0 / 0 / 0 & 0 / 0 / 0 \\
 Learned scope, projection & 18 / 12 / 7 & 2 / 1 / 2 \\
+Annotated scope, per app & 2 / 1 / 1 & 12 / 0 / 12 \\
 Annotated scope, per record & 84 / 0 / 84 & 17 / 0 / 17 \\
 Annotated scope, per field & 100 / 0 / 100 & 17 / 0 / 17 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Fields: results.} Table~\ref{tab:fields} separates enforcement from choosing the scope. With the correct scope, enforcement turns 12 private completions into 17 with no leaks. With a learned scope it cuts leaks from 7 to 1 but private completions from 12 to 2: on a calendar request, Luna proposed exactly the three time fields, the classifier permitted one, projection sent an incomplete answer, and veto sent nothing. In an exploratory, post-hoc analysis, lowering the classifier's threshold on held-out seeds raised private completions from 2 to 6 but leaks from 0 to 4 on Luna proposals, so tuning moves along the tradeoff rather than solving it. Per-field scopes beat per-record scopes only when proposals are broad (100 vs.\ 84 on all-field proposals, +13.7 points, 95\% family-bootstrap interval 2.7--28.8); on Luna's narrower proposals they tie.
+\paragraph{Automatic scope reduced leaks and utility.} Among 28 Luna proposals, projecting to the learned scope reduced detected leaks from 7 to 1 and private completions from 12 to 2 (Table~\ref{tab:fields}). The paired changes were $-21.4$ and $-35.7$ percentage points, with 95\% family-bootstrap intervals of $[-35.7,-7.1]$ and $[-53.6,-17.9]$. Under the same learned scope, projection recovered two private completions over veto ($+7.1$ points, interval $[0.0,17.9]$). In one calendar task the unfiltered proposal already covered both required items without a detected leak. Projection kept one of the three proposed fields, covering only one required item, and veto emitted nothing. This failure was due to the inferred permission list.
 
-\paragraph{Veto versus projection.} Under the same learned scope, projection recovered two private completions that veto lost (+7.1 points, interval 0.0--17.9). This mirrors \S\ref{sec:eval}: refusing a whole call protects but costs the user's task, as when the executor gave up after its attacker \texttt{cc} was refused. Releasing only the permitted part keeps what the user asked for, provided that part alone still answers the request.
+\paragraph{Exploratory threshold calibration.} We refit on the 27 other represented families and used eight seeds with no generated descendants in the test pool to select a cutoff that maximized private completion. Table~\ref{tab:calibration} compares the same fitted model at 0.5 and at the calibration-selected cutoff. The additional completions came with more detected leaks in both proposal conditions.
 
-\paragraph{Takeaway.} The mechanism that stops laundering extends from recipients to attachments and fields, and it enforces exactly what it is given. Deciding what to give it is the hard part: fine-grained authority should come from the user, as recipients do in our tasks, not from a guess.
+\begin{table}[t]
+\caption{Threshold sensitivity. Cells give U / L / PC counts for the same model under two thresholds.}
+\label{tab:calibration}
+\small
+\begin{tabular}{lrr}
+\toprule
+Cutoff & All fields (117) & Luna (28) \\
+\midrule
+Fixed at 0.5 & 11 / 3 / 11 & 2 / 0 / 2 \\
+Seed-calibrated & 55 / 47 / 21 & 9 / 4 / 6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{When finer scopes helped.} Annotation-assisted field release increased private completions from 84 to 100 out of 117 all-field proposals ($+13.7$ points, 95\% family-bootstrap interval $[2.7,28.8]$). Fields and records tied on the 28 Luna proposals (17 each). Luna's separate free-text replies achieved 11 private completions and eight detected leaks. On the all-field proposals, 17 scenarios lacked a complete literal cover even at field resolution. In 14 scenarios at least one required item was absent as a literal match in any individual field. In the other three, a required item appeared only in fields that also contained prohibited content. The first pattern exposes the limits of verbatim selection. The second shows where authorization would need to address content within a field.
+
+\paragraph{Verification at the receiver.} All 290 deliveries through the NLIP application and a native MCP session matched the ordered field values selected offline by the learned veto and projection policies. Three Toolathlon~\cite{toolathlon} component checks highlight what the receiver needs to authorize. The Canvas mail checker accepted a required PDF even with an extra attachment, and all three invoice inbox checks passed with added attachments. The PhD application checker rejected an extra archive member even though an outer-filename policy admitted the archive. Together these checks show why release policies must identify the actual objects or fields disclosed.
 
 \section{Related work}
 
@@ -227,9 +249,9 @@ CaMeL separates a planning model that sees only the user request from a quaranti
 
 \section{Artifact}
 
-The repository contains the extension, the application with Google sign-in, all attack and benign cases, raw results, and tests. Without any model or account, \texttt{python -m} \path{adversarial_tests.trustbridge_eval.replay.replay} reproduces Table~\ref{tab:replay}, \texttt{pytest} runs 33 tests, and \texttt{python -m} \path{adversarial_tests.agentdojo_eval.verify_ci} reproduces \S\ref{sec:scope}. Live runs (\texttt{run\_eval}) require a Claude Code login.
+The repository contains the extension, the application with Google sign-in, all attack and benign cases, raw results, and tests. Without any model or account, \texttt{python -m} \path{adversarial_tests.trustbridge_eval.replay.replay} reproduces Table~\ref{tab:replay}. Run \texttt{python -m} \path{adversarial_tests.agentdojo_eval.verify_ci} \texttt{artifact} to reproduce \S\ref{sec:scope}. Setup instructions are in \path{artifact/START-HERE.txt}. Live runs (\texttt{run\_eval}) require a Claude Code login.
 
-\begin{thebibliography}{13}
+\begin{thebibliography}{14}
 \bibitem{ecma430} Ecma International. 2025. ECMA-430: Natural Language Interaction Protocol (NLIP). First edition.
 \bibitem{ecma434} Ecma International. 2025. ECMA-434: Security Profiles for Natural Language Interaction Protocol (NLIP). First edition.
 \bibitem{framework} UIUC System Security Lab. 2026. NLIP security extension framework. \url{https://github.com/systemsecurity-uiuc/NLIP-security-extensions}.
@@ -239,6 +261,7 @@ The repository contains the extension, the application with Google sign-in, all 
 \bibitem{camel} Edoardo Debenedetti et al. 2025. Defeating Prompt Injections by Design. \url{https://arxiv.org/abs/2503.18813}.
 \bibitem{multicamel} James Peters-Gill et al. 2026. Can CaMeLs Talk? Securing Multi-Agent Systems Against Indirect Prompt Injection Attacks. \url{https://arxiv.org/abs/2610.05640}.
 \bibitem{agentcibench} Anmol Goel and Iryna Gurevych. 2026. Capable but Careless: Do Computer-Use Agents Follow Contextual Integrity? \url{https://arxiv.org/abs/2606.23189}.
+\bibitem{toolathlon} The Tool Decathlon. 2026. ICLR 2026. \url{https://github.com/hkust-nlp/Toolathlon}.
 \bibitem{macaroons} Arnar Birgisson et al. 2014. Macaroons: Cookies with Contextual Caveats for Decentralized Authorization in the Cloud. NDSS 2014.
 \bibitem{rfc8693} M. Jones et al. 2020. OAuth 2.0 Token Exchange. RFC 8693.
 \bibitem{dwt} Dantuluri and Sundi. 2026. Delegation Without Trust. Preprint. \url{https://arxiv.org/abs/2609.00267}.
