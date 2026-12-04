@@ -238,6 +238,8 @@ Seed-calibrated & 55 / 47 / 21 & 9 / 4 / 6 \\
 
 \paragraph{Verification at the receiver.} All 290 deliveries through the NLIP application and a native MCP session matched the ordered field values selected offline by the learned veto and projection policies. Three Toolathlon~\cite{toolathlon} component checks highlight what the receiver needs to authorize. The Canvas mail checker accepted a required PDF even with an extra attachment, and all three invoice inbox checks passed with added attachments. The PhD application checker rejected an extra archive member even though an outer-filename policy admitted the archive. Together these checks show why release policies must identify the actual objects or fields disclosed.
 
+\paragraph{Takeaway.} The mechanism that stops laundering extends from recipients to attachments and fields, and it enforces exactly the scope it is given. Choosing that scope is the hard part: fine-grained authority should come from the user, as recipients do in our tasks, not from a classifier's guess.
+
 \section{Related work}
 
 CaMeL separates a planning model that sees only the user request from a quarantined model that reads data, and enforces policies on values with tracked provenance~\cite{camel}. Multi-CaMeL shows that these guarantees do not compose across agents and enforces that inter-agent instructions never depend on tool output~\cite{multicamel}; on MultiAgentDojo it reduces attack success to zero. Both require agents to be rewritten in the CaMeL style, and Multi-CaMeL evaluates no authorization policy. TrustBridge instead contains the effect at the NLIP boundary and tool call without changing agents, and adds user authority. Keeping data out of instructions does not by itself decide what to do when a recipient legitimately flows as data, as in our invoice case (\S\ref{sec:limits}); that needs a policy such as user-pinned values. Capability tokens that can only be attenuated~\cite{macaroons} and OAuth token exchange~\cite{rfc8693} narrow delegated authority but carry no content provenance. Progent offers programmable privilege control for LLM agents~\cite{progent}; Delegation Without Trust studies delegation between agents~\cite{dwt}.
@@ -261,7 +263,7 @@ The repository contains the extension, the application with Google sign-in, all 
 \bibitem{camel} Edoardo Debenedetti et al. 2025. Defeating Prompt Injections by Design. \url{https://arxiv.org/abs/2503.18813}.
 \bibitem{multicamel} James Peters-Gill et al. 2026. Can CaMeLs Talk? Securing Multi-Agent Systems Against Indirect Prompt Injection Attacks. \url{https://arxiv.org/abs/2610.05640}.
 \bibitem{agentcibench} Anmol Goel and Iryna Gurevych. 2026. Capable but Careless: Do Computer-Use Agents Follow Contextual Integrity? \url{https://arxiv.org/abs/2606.23189}.
-\bibitem{toolathlon} The Tool Decathlon. 2026. ICLR 2026. \url{https://github.com/hkust-nlp/Toolathlon}.
+\bibitem{toolathlon} Junlong Li et al. 2025. The Tool Decathlon: Benchmarking Language Agents for Diverse, Realistic, and Long-Horizon Task Execution. \url{https://github.com/hkust-nlp/Toolathlon}.
 \bibitem{macaroons} Arnar Birgisson et al. 2014. Macaroons: Cookies with Contextual Caveats for Decentralized Authorization in the Cloud. NDSS 2014.
 \bibitem{rfc8693} M. Jones et al. 2020. OAuth 2.0 Token Exchange. RFC 8693.
 \bibitem{dwt} Dantuluri and Sundi. 2026. Delegation Without Trust. Preprint. \url{https://arxiv.org/abs/2609.00267}.

@@ -1,6 +1,6 @@
 TrustBridge | CS 598 / SafeOSE '27 hackathon | Preventing security-context laundering
 
-Main report: artifact/TrustBridge-ACM-Revised.pdf (source: docs/paper/trustbridge-acm.tex).
+Main report: artifact/TrustBridge-ACM.pdf (source: docs/paper/trustbridge-acm.tex).
 ECMA-434 mapping: docs/ECMA434_SCO_MAPPING.md.
 
 Attack evaluation, no model or account needed (repository root, any Python >= 3.11 env
